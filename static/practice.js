@@ -473,7 +473,7 @@ function answerMC(idx, choiceIdx) {
   var confident = isConfident(questionStartTime, q.question, q.choices);
   var correct   = choiceIdx === q.correct_index;
 
-  practiceAnswers[idx] = { correct: correct, confident: confident, type: "mc" };
+  practiceAnswers[idx] = { t: Date.now(), correct: correct, confident: confident, type: "mc" };
   if (correct) sndCorrect(); else sndWrong();
 
   var btns = document.querySelectorAll("[id^='mc-']");
@@ -515,7 +515,7 @@ function answerTF(idx, answer) {
   var confident = isConfident(questionStartTime, q.question, ["True", "False"]);
   var correct   = answer === q.correct_answer;
 
-  practiceAnswers[idx] = { correct: correct, confident: confident, type: "tf" };
+  practiceAnswers[idx] = { t: Date.now(), correct: correct, confident: confident, type: "tf" };
   if (correct) sndCorrect(); else sndWrong();
 
   var wrap    = document.getElementById("testQuestions");
@@ -558,7 +558,7 @@ function submitOpenEnded(idx) {
       return;
     }
     var correct = data.score >= QN_PASS;
-    practiceAnswers[idx] = { correct: correct, confident: confident, type: "open", score: data.score };
+    practiceAnswers[idx] = { t: Date.now(), correct: correct, confident: confident, type: "open", score: data.score };
     if (correct) sndCorrect(); else sndWrong();
 
     if (btn && btn.parentNode) btn.parentNode.removeChild(btn);
@@ -777,7 +777,7 @@ function answerWeakMC(choiceIdx) {
   var q         = weakSpotQuestions[weakSpotIndex];
   var confident = isConfident(questionStartTime, q.question, q.choices);
   var correct   = choiceIdx === q.correct_index;
-  weakSpotAnswers[weakSpotIndex] = { correct: correct, confident: confident, type: "mc" };
+  weakSpotAnswers[weakSpotIndex] = { t: Date.now(), correct: correct, confident: confident, type: "mc" };
   if (correct && confident) sndCorrect(); else sndWrong();
 
   var btns = document.querySelectorAll("[id^='wmc-']");
@@ -815,7 +815,7 @@ function answerWeakTF(answer) {
   var q         = weakSpotQuestions[weakSpotIndex];
   var confident = isConfident(questionStartTime, q.question, ["True", "False"]);
   var correct   = answer === q.correct_answer;
-  weakSpotAnswers[weakSpotIndex] = { correct: correct, confident: confident, type: "tf" };
+  weakSpotAnswers[weakSpotIndex] = { t: Date.now(), correct: correct, confident: confident, type: "tf" };
   if (correct && confident) sndCorrect(); else sndWrong();
 
   var wrap    = document.getElementById("weakspotContent");
@@ -856,7 +856,7 @@ function submitWeakOpen() {
       return;
     }
     var correct = data.score >= QN_PASS;
-    weakSpotAnswers[weakSpotIndex] = { correct: correct, confident: confident, type: "open", score: data.score };
+    weakSpotAnswers[weakSpotIndex] = { t: Date.now(), correct: correct, confident: confident, type: "open", score: data.score };
     if (correct && confident) sndCorrect(); else sndWrong();
 
     if (btn && btn.parentNode) btn.parentNode.removeChild(btn);

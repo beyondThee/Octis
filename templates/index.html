@@ -3846,18 +3846,34 @@
 
   // ── Weak Spots → notes: tag the sections the student missed ──
   function refreshNotesWeakSpots() {
-    const missed = [];
+    // Only real misses (wrong answers), and the latest try wins: a question
+    // later answered right (retake or Weak Spots tab) drops off the list.
+    const latest = new Map();          // question text -> {q, a, wrong}
+    const answerOf = q => {
+      let ans = q.model_answer || q.answer || '';
+      if (q.type === 'mc' && q.choices) ans = q.choices[q.correct_index] || ans;
+      else if (q.type === 'tf') ans = (q.correct_answer ? 'True' : 'False') + (q.explanation ? '. ' + q.explanation : '');
+      return ans;
+    };
+    (window._weakFlashcards || []).forEach(c =>
+      latest.set(c.question || '', { q: c.question || '', a: c.model_answer || '', wrong: true, t: 0 }));
+    const put = (q, a) => {
+      const key = q.question || '', old = latest.get(key), t = a.t || 1;
+      if (!old || t >= old.t) latest.set(key, { q: key, a: answerOf(q), wrong: !a.correct, t });
+    };
     if (typeof practiceQuestions !== 'undefined' && typeof practiceAnswers !== 'undefined') {
       practiceQuestions.forEach((q, i) => {
         const a = practiceAnswers[i];
-        if (!a || (a.correct && a.confident)) return;
-        let ans = q.model_answer || q.answer || '';
-        if (q.type === 'mc' && q.choices) ans = q.choices[q.correct_index] || ans;
-        else if (q.type === 'tf') ans = (q.correct_answer ? 'True' : 'False') + (q.explanation ? '. ' + q.explanation : '');
-        missed.push({ q: q.question || '', a: ans });
+        if (a) put(q, a);
       });
     }
-    (window._weakFlashcards || []).forEach(c => missed.push({ q: c.question || '', a: c.model_answer || '' }));
+    if (typeof weakSpotQuestions !== 'undefined' && typeof weakSpotAnswers !== 'undefined') {
+      weakSpotQuestions.forEach((q, i) => {
+        const a = weakSpotAnswers[i];
+        if (a) put(q, a);
+      });
+    }
+    const missed = [...latest.values()].filter(x => x.wrong).map(x => ({ q: x.q, a: x.a }));
     if (typeof markWeakSpots === 'function') markWeakSpots(document.getElementById('tab-notes'), missed);
   }
 
