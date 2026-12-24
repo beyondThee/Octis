@@ -1465,6 +1465,16 @@
     background: #FFE98A; color: #1A1A2E; border-radius: 4px; padding: 1px 2px;
     box-shadow: 0 0 0 3px #FFE98A;
   }
+  .notes-view .nv-weak {
+    font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 700;
+    color: #B3401A; background: #FDECE6; border: 1px solid #F3B9A5;
+    padding: 3px 10px; border-radius: 999px; white-space: nowrap;
+  }
+  [data-theme="dark"] .notes-view .nv-weak { color: #FFB59C; background: #3b2018; border-color: #6b3424; }
+  .notes-view .nv-chip.is-weak::before {
+    content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+    background: #D85A30; margin-right: 6px; vertical-align: 1px;
+  }
   .notes-view h5.nv-sub {
     font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted);
   }
@@ -3777,12 +3787,26 @@
                                   - box.getBoundingClientRect().top - 80);
   }
 
+  // ── Weak Spots → notes: tag the sections the student missed ──
+  function refreshNotesWeakSpots() {
+    const missed = [];
+    if (typeof practiceQuestions !== 'undefined' && typeof practiceAnswers !== 'undefined') {
+      practiceQuestions.forEach((q, i) => {
+        const a = practiceAnswers[i];
+        if (a && (!a.correct || !a.confident)) missed.push((q.question || '') + ' ' + (q.model_answer || q.answer || ''));
+      });
+    }
+    (window._weakFlashcards || []).forEach(c => missed.push((c.question || '') + ' ' + (c.model_answer || '')));
+    if (typeof markWeakSpots === 'function') markWeakSpots(document.getElementById('tab-notes'), missed);
+  }
+
   // ── Tab switching ────────────────────────────────────────────
   function switchTab(name, btn) {
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
     document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
     if (btn) btn.classList.add('active');
     document.getElementById('tab-' + name).classList.add('active');
+    if (name === 'notes') refreshNotesWeakSpots();
     document.getElementById('studyBtn').style.display        = (name === 'flashcards') ? 'block' : 'none';
     document.getElementById('textbookSection').style.display = (name === 'notes' || name === 'transcript') ? 'block' : 'none';
 

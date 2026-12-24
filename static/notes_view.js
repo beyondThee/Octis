@@ -226,6 +226,57 @@
              end: sents[Math.min(sents.length, i + WIN) - 1].end };
   }
 
+
+  // ── Weak Spots on the notes ────────────────────────────────────
+  // missed: texts of test questions / flashcards the student got wrong
+  // or was unsure of. Each one is matched to the section it is about
+  // (shared words, rare ones count more) and that section gets a
+  // "Review this" tag, plus a dot on its Jump to chip.
+  function markWeakSpots(el, missed) {
+    const secs = el._nvSections || [];
+    el.querySelectorAll('.nv-weak').forEach(x => x.remove());
+    el.querySelectorAll('.nv-chip.is-weak').forEach(x => x.classList.remove('is-weak'));
+    if (!secs.length || !missed || !missed.length) return 0;
+
+    const secWords = secs.map(sec => {
+      const m = new Map();
+      words(sec.body).forEach(t => m.set(t, Math.max(m.get(t) || 0, 1)));
+      (sec.body.match(/\*\*([^*]+)\*\*/g) || []).forEach(b => words(b).forEach(t => m.set(t, 2)));
+      words(sec.title).forEach(t => m.set(t, 3));
+      return m;
+    });
+    const df = new Map();
+    secWords.forEach(m => m.forEach((_, t) => df.set(t, (df.get(t) || 0) + 1)));
+
+    const counts = secs.map(() => 0);
+    missed.forEach(text => {
+      const ws = new Set(words(text));
+      let best = -1, bestScore = 0;
+      secWords.forEach((m, i) => {
+        let sc = 0;
+        ws.forEach(t => { if (m.has(t)) sc += m.get(t) * Math.log(1 + secs.length / df.get(t)); });
+        if (sc > bestScore) { bestScore = sc; best = i; }
+      });
+      if (best >= 0) counts[best]++;
+    });
+
+    let tagged = 0;
+    counts.forEach((n, i) => {
+      if (!n) return;
+      tagged++;
+      const sum = el.querySelector('details.nv-section[data-sec="' + i + '"] > summary');
+      if (sum) {
+        const tag = document.createElement('span');
+        tag.className = 'nv-weak';
+        tag.textContent = 'Review this \u00B7 ' + n + ' missed';
+        sum.querySelector('.nv-title').after(tag);
+      }
+      const chip = el.querySelector('.nv-chip[data-sec="' + i + '"]');
+      if (chip) chip.classList.add('is-weak');
+    });
+    return tagged;
+  }
+
   function plainText(s) {
     return s.replace(/\*\*|__|`/g, '').replace(/(^|\s)\*(\S)/g, '$1$2');
   }
@@ -238,6 +289,7 @@
     opts = opts || {};
     el.classList.add('notes-view');
     el.innerHTML = '';
+    el._nvSections = [];
     if (!text || !text.trim()) {
       el.textContent = 'No notes generated.';
       return 0;
@@ -309,11 +361,12 @@
       });
     });
 
-    // Raw text of each section, for "Find in transcript"
+    // Raw text of each section, for "Find in transcript" and Weak Spots
     const rawOf = sec => ({
       title: sec.title,
       body: sec.body.map(b => b.text || (b.items || []).map(it => it.text).join(' ')).join(' '),
     });
+    el._nvSections = sections.map(rawOf);
     el.querySelectorAll('.nv-find').forEach(btn => {
       btn.addEventListener('click', () => opts.onFind(rawOf(sections[+btn.dataset.sec])));
     });
@@ -331,5 +384,6 @@
 
   window.renderNotes = renderNotes;
   window.findInTranscript = findInTranscript;
+  window.markWeakSpots = markWeakSpots;
   window._notesParse = parse;   // for tests
 })();
