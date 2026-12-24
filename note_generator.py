@@ -155,8 +155,11 @@ class NoteGenerator:
     def generate(self, transcript):
         return self._post("/generate", {"transcript": transcript}, 120)
 
-    def generate_practice_test(self, transcript):
-        return self._post("/practice-test", {"transcript": transcript}, 150)
+    def generate_practice_test(self, transcript, avoid=None):
+        payload = {"transcript": transcript}
+        if avoid:
+            payload["avoid"] = avoid   # questions the notes already ask
+        return self._post("/practice-test", payload, 150)
 
     def generate_cram(self, lectures, count=40):
         """

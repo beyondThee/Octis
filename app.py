@@ -999,7 +999,8 @@ def practice_test():
         return jsonify({"error": "No transcript provided"}), 400
 
     try:
-        result = NoteGenerator(jwt_token=state["jwt_token"]).generate_practice_test(transcript)
+        avoid  = [str(q)[:300] for q in (data.get("avoid") or []) if str(q).strip()][:30]
+        result = NoteGenerator(jwt_token=state["jwt_token"]).generate_practice_test(transcript, avoid)
     except Exception as e:
         reason = getattr(e, "reason", "")
         return jsonify({"error": str(e), "reason": reason}), 502

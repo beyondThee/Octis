@@ -339,13 +339,15 @@ function startPracticeTest() {
   if (typeof showStudyTip === "function") showStudyTip();
 
   var transcript = document.getElementById("tab-transcript").textContent ||
-                   document.getElementById("tab-notes").textContent || "";
+                   window._currentNotesText || "";
+  var avoid = qnNotesQuestions();
 
   fetch("/api/practice-test", {
     method:  "POST",
     headers: { "Content-Type": "application/json" },
     body:    JSON.stringify({
       transcript: transcript,
+      avoid:      avoid,
       index:      (typeof window._currentResultsIndex === "number"
                    && window._currentResultsIndex >= 0)
                   ? window._currentResultsIndex : null
@@ -362,6 +364,11 @@ function startPracticeTest() {
     practiceQuestions    = (data.questions || []).map(function (q) {
       q.question = cleanQuestion(q.question);
       return q;
+    });
+    // Safety net: drop any test question that repeats one the notes
+    // already ask (the server is told to skip them, this catches slips)
+    practiceQuestions = practiceQuestions.filter(function (q) {
+      return !avoid.some(function (a) { return qnSameQuestion(q.question, a); });
     });
     practiceAnswers      = {};
     currentQuestionIndex = 0;
@@ -427,6 +434,34 @@ function showQuestion(idx) {
   if (q.type !== "mc" && q.type !== "tf") {
     armEarlyGrade("openEndedAnswer", "qnSubmitBtn", function () { return q; });
   }
+}
+
+
+// ── Questions the notes already ask ────────────────────────────
+// The study-guide notes end each topic with "Q: ... / A: ...". The test
+// should ask different things, so these go to the server as "avoid".
+function qnNotesQuestions() {
+  var notes = window._currentNotesText || "";
+  var out = [], re = /^\s*Q[:.]\s*(.+)$/gm, m;
+  while ((m = re.exec(notes))) out.push(m[1].replace(/\*\*/g, "").trim());
+  return out.slice(0, 30);
+}
+
+function qnKeyWords(s) {
+  var stop = { what: 1, which: 1, when: 1, where: 1, why: 1, how: 1, does: 1, the: 1, and: 1,
+               that: 1, this: 1, with: 1, from: 1, into: 1, true: 1, false: 1, have: 1, been: 1 };
+  return (String(s || "").toLowerCase().match(/[a-z0-9]{3,}/g) || [])
+    .filter(function (w) { return !stop[w]; });
+}
+
+// Same question if 70%+ of the shorter one's key words appear in the other
+function qnSameQuestion(a, b) {
+  var wa = qnKeyWords(a), wb = qnKeyWords(b);
+  if (wa.length < 2 || wb.length < 2) return false;
+  var small = wa.length <= wb.length ? wa : wb;
+  var big   = wa.length <= wb.length ? wb : wa;
+  var hits = small.filter(function (w) { return big.indexOf(w) !== -1; }).length;
+  return hits / small.length >= 0.7;
 }
 
 // ── Answer MC ──────────────────────────────────────────────────
