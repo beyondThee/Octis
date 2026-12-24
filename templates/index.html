@@ -1371,6 +1371,43 @@
 
   .tab-content.active { display: block; }
 
+  /* ── Print / Save PDF (static/print_pack.js) ── */
+  #results-screen { position: relative; }
+  .print-pack-btn {
+    position: absolute; right: 0; top: 56px;
+    font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 600;
+    padding: 7px 14px; border-radius: 10px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--card); color: var(--text);
+  }
+  .print-pack-btn::before { content: '\1F5A8\FE0E  '; }
+  .print-pack-btn:hover { border-color: var(--blue); color: var(--blue); }
+  #printPackModal {
+    display: none; position: fixed; inset: 0; z-index: 2000;
+    background: rgba(20, 20, 40, 0.45); align-items: center; justify-content: center;
+  }
+  #printPackModal .pp-card {
+    width: 420px; max-width: calc(100vw - 32px); max-height: calc(100vh - 40px); overflow-y: auto;
+    background: var(--card); color: var(--text); border-radius: 18px; padding: 22px 24px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.25); font-family: 'DM Sans', sans-serif;
+  }
+  #printPackModal .pp-title { font-family: 'DM Serif Display', serif; font-size: 22px; }
+  #printPackModal .pp-sub { font-size: 13px; color: var(--muted); margin: 2px 0 12px; }
+  #printPackModal .pp-row {
+    display: flex; gap: 12px; align-items: flex-start; padding: 8px 4px; cursor: pointer; font-size: 14px;
+  }
+  #printPackModal .pp-row input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--blue); }
+  #printPackModal .pp-row small { display: block; color: var(--muted); font-size: 12.5px; }
+  #printPackModal .pp-row.is-off { opacity: 0.5; cursor: not-allowed; }
+  #printPackModal .pp-sep { border-top: 1px solid var(--border); margin: 8px 0; }
+  #printPackModal .pp-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+  #printPackModal .pp-btns button {
+    font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 600;
+    padding: 10px 16px; border-radius: 10px; cursor: pointer; border: 1px solid var(--border);
+    background: transparent; color: var(--text);
+  }
+  #printPackModal .pp-btns .pp-pdf { background: var(--blue); border-color: var(--blue); color: #fff; }
+  #printPackModal .pp-msg { font-size: 13px; color: var(--muted); margin-top: 10px; min-height: 18px; }
+
   /* ── Notes tab: formatted study view (static/notes_view.js) ── */
   #tab-notes.notes-view { white-space: normal; padding-top: 0; color: var(--text); }
   .notes-view .nv-toolbar {
@@ -1895,6 +1932,8 @@
     </div>
     <input class="title-input" id="titleInput" type="text" onblur="saveTitle()" onkeydown="if(event.key==='Enter') saveTitle()"/>
     <div class="results-meta" id="resultsMeta"></div>
+    <button type="button" id="printPackBtn" class="print-pack-btn" onclick="openPrintPack()"
+      title="Print your notes, a cheat sheet, flashcards or a practice test">Print / Save PDF</button>
 
     <div class="tabs">
       <button class="tab-btn active" onclick="switchTab('notes', this)">Notes</button>
@@ -3755,6 +3794,7 @@
     document.getElementById('resultsMeta').textContent  =
       `Saved · ${entry.date || ''} · ${entry.duration || ''}`;
 
+    window._currentNotesText = results.notes || '';
     renderNotes(results.notes || '', document.getElementById('tab-notes'), {
       onFind: sec => showInTranscript(sec, results.transcript || ''),
     });
@@ -4279,6 +4319,7 @@
   };
 </script>
 <script src="/static/notes_view.js"></script>
+<script src="/static/print_pack.js"></script>
 <script src="/static/practice.js"></script>
 </body>
 </html>
