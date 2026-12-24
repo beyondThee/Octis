@@ -167,6 +167,65 @@
     return html;
   }
 
+
+  // ── Find a notes section in the transcript ─────────────────────
+  // No AI: scores every few sentences of the transcript by how many of
+  // the section's words they share (rare words count more, the heading
+  // and bold key terms count most) and returns the best stretch.
+  const STOP = new Set(('about above after again against because been before being below '
+    + 'between both could does doing down during each from further have having here into '
+    + 'itself just more most other over own same should some such than that their them then '
+    + 'there these they this those through under until very were what when where which while '
+    + 'will with would your yours also like know this cold practice question answer show '
+    + 'really going right okay gonna kind sort thing things want').split(' '));
+
+  function words(s) {
+    return (s.toLowerCase().match(/[a-z][a-z0-9'-]{3,}/g) || [])
+      .map(w => w.replace(/'s$/, '').replace(/(ies)$/, 'y').replace(/([^s])s$/, '$1'))
+      .filter(w => !STOP.has(w));
+  }
+
+  function findInTranscript(section, transcript) {
+    if (!transcript || !section) return null;
+    const weights = new Map();
+    const add = (text, w) => words(text).forEach(t => weights.set(t, Math.max(weights.get(t) || 0, w)));
+    add(section.body, 1);
+    (section.body.match(/\*\*([^*]+)\*\*/g) || []).forEach(b => add(b, 2));
+    add(section.title, 3);
+    if (!weights.size) return null;
+
+    // Sentences with their character positions
+    const sents = [];
+    const re = /[^.!?\n]+[.!?]*\s*/g;
+    let m;
+    while ((m = re.exec(transcript))) {
+      if (m[0].trim()) sents.push({ start: m.index, end: m.index + m[0].length, w: new Set(words(m[0])) });
+      if (m[0].length === 0) re.lastIndex++;
+    }
+    if (!sents.length) return null;
+
+    // Rare words count more (seen in fewer sentences)
+    const df = new Map();
+    sents.forEach(x => x.w.forEach(t => { if (weights.has(t)) df.set(t, (df.get(t) || 0) + 1); }));
+    const idf = t => Math.log(1 + sents.length / (df.get(t) || 1));
+
+    const WIN = 3;
+    const scores = sents.map((_, i) => {
+      const seen = new Set();
+      for (let j = i; j < Math.min(sents.length, i + WIN); j++) sents[j].w.forEach(t => seen.add(t));
+      let score = 0;
+      seen.forEach(t => { if (weights.has(t)) score += weights.get(t) * idf(t); });
+      return score;
+    });
+    const top = Math.max(...scores);
+    if (!(top > 0)) return null;
+    // Of the near-best stretches, take the first one, so the student
+    // lands where the topic starts rather than in the middle of it
+    const i = scores.findIndex(x => x >= top * 0.85);
+    return { score: scores[i], start: sents[i].start,
+             end: sents[Math.min(sents.length, i + WIN) - 1].end };
+  }
+
   function plainText(s) {
     return s.replace(/\*\*|__|`/g, '').replace(/(^|\s)\*(\S)/g, '$1$2');
   }
@@ -175,7 +234,8 @@
    * renderNotes(text, el)
    * Fills el with the formatted notes. Returns the number of sections.
    */
-  function renderNotes(text, el) {
+  function renderNotes(text, el, opts) {
+    opts = opts || {};
     el.classList.add('notes-view');
     el.innerHTML = '';
     if (!text || !text.trim()) {
@@ -230,7 +290,9 @@
       '<details class="nv-section" open data-sec="' + i + '">'
       + '<summary><span class="nv-num">' + (i + 1) + '</span>'
       + '<span class="nv-title">' + inline(escapeHtml(s.title)) + '</span></summary>'
-      + '<div class="nv-body">' + sectionBodyHtml(s.body) + '</div>'
+      + '<div class="nv-body">'
+      + (opts.onFind ? '<button type="button" class="nv-find" data-sec="' + i + '" title="Show where this was said in the transcript">Find in transcript</button>' : '')
+      + sectionBodyHtml(s.body) + '</div>'
       + '</details>').join('');
 
     el.innerHTML = html;
@@ -247,6 +309,15 @@
       });
     });
 
+    // Raw text of each section, for "Find in transcript"
+    const rawOf = sec => ({
+      title: sec.title,
+      body: sec.body.map(b => b.text || (b.items || []).map(it => it.text).join(' ')).join(' '),
+    });
+    el.querySelectorAll('.nv-find').forEach(btn => {
+      btn.addEventListener('click', () => opts.onFind(rawOf(sections[+btn.dataset.sec])));
+    });
+
     const foldBtn = el.querySelector('.nv-fold-all');
     foldBtn.addEventListener('click', () => {
       const open = foldBtn.dataset.open === '1';
@@ -259,5 +330,6 @@
   }
 
   window.renderNotes = renderNotes;
+  window.findInTranscript = findInTranscript;
   window._notesParse = parse;   // for tests
 })();

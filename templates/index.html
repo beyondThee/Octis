@@ -1453,6 +1453,18 @@
   .notes-view .nv-a[open] > summary { margin-bottom: 8px; }
   .notes-view .nv-a .nv-hide, .notes-view .nv-a[open] .nv-show { display: none; }
   .notes-view .nv-a[open] .nv-hide { display: inline; }
+  .notes-view .nv-find {
+    float: right; margin: 0 0 8px 12px;
+    font-family: 'DM Sans', sans-serif; font-size: 12.5px; color: var(--muted);
+    padding: 4px 11px; border-radius: 999px; border: 1px solid var(--border);
+    background: transparent; cursor: pointer;
+  }
+  .notes-view .nv-find::before { content: '\1F50E\FE0E  '; }
+  .notes-view .nv-find:hover { color: var(--blue); border-color: var(--blue); }
+  #tab-transcript .tr-hit {
+    background: #FFE98A; color: #1A1A2E; border-radius: 4px; padding: 1px 2px;
+    box-shadow: 0 0 0 3px #FFE98A;
+  }
   .notes-view h5.nv-sub {
     font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted);
   }
@@ -3733,7 +3745,9 @@
     document.getElementById('resultsMeta').textContent  =
       `Saved · ${entry.date || ''} · ${entry.duration || ''}`;
 
-    renderNotes(results.notes || '', document.getElementById('tab-notes'));
+    renderNotes(results.notes || '', document.getElementById('tab-notes'), {
+      onFind: sec => showInTranscript(sec, results.transcript || ''),
+    });
     document.getElementById('flashcardsEdit').value            = results.flashcards || '';
     loadCardList(results.flashcards || '');
     document.getElementById('tab-summary').textContent         = results.summary    || 'No summary generated.';
@@ -3745,6 +3759,22 @@
     document.querySelectorAll('.tab-btn').forEach((b,i) => b.classList.toggle('active', i===0));
     document.querySelectorAll('.tab-content').forEach((c,i) => c.classList.toggle('active', i===0));
     document.getElementById('studyBtn').style.display = 'none';
+  }
+
+  // ── Notes → transcript: show where a section was said ───────
+  function showInTranscript(section, transcript) {
+    const box = document.getElementById('tab-transcript');
+    const hit = findInTranscript(section, transcript);
+    if (!hit) { flashSaved('Could not find that part in the transcript.', true, 3000); return; }
+    const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    box.innerHTML = esc(transcript.slice(0, hit.start))
+      + '<mark class="tr-hit">' + esc(transcript.slice(hit.start, hit.end)) + '</mark>'
+      + esc(transcript.slice(hit.end));
+    const btn = [...document.querySelectorAll('.tab-btn')].find(b => b.textContent.trim() === 'Transcript');
+    switchTab('transcript', btn);
+    const mark = box.querySelector('.tr-hit');
+    box.scrollTop = Math.max(0, box.scrollTop + mark.getBoundingClientRect().top
+                                  - box.getBoundingClientRect().top - 80);
   }
 
   // ── Tab switching ────────────────────────────────────────────
