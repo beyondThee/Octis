@@ -1,0 +1,215 @@
+/*
+ * notes_view.js
+ * =============
+ * Turns the AI's notes (plain text with markdown-style marks such as
+ * "## Heading", "- bullet" and "**bold**") into a readable study page:
+ * real headings, bold key terms, foldable sections and a "Jump to" menu.
+ *
+ * The raw text is never changed. Only how it is shown.
+ * Everything is HTML-escaped first, so notes can never inject markup.
+ */
+(function () {
+  'use strict';
+
+  function escapeHtml(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  // Bold, italic and `code` inside one line. Input is already escaped.
+  function inline(s) {
+    return s
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\*\*([^*]+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/__([^_]+?)__/g, '<strong>$1</strong>')
+      .replace(/(^|[\s(])\*([^*\s][^*]*?)\*(?=[\s).,;:!?]|$)/g, '$1<em>$2</em>');
+  }
+
+  // Works out if a line is a heading, and how deep (1 = biggest).
+  function headingOf(line) {
+    let m = line.match(/^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/);
+    if (m) return { level: m[1].length, text: m[2] };
+    // A line that is only bold text, e.g. "**Cell Respiration**"
+    m = line.match(/^\s*\*\*([^*]{2,80})\*\*:?\s*$/);
+    if (m) return { level: 3, text: m[1] };
+    // A short ALL CAPS line, e.g. "KEY TERMS:"
+    const t = line.trim();
+    if (t.length >= 3 && t.length <= 60 && /[A-Z]/.test(t)
+        && t === t.toUpperCase() && !/^[-*•\d]/.test(t)) {
+      return { level: 3, text: t.replace(/:$/, '') };
+    }
+    return null;
+  }
+
+  // Splits text into blocks: headings, lists, paragraphs.
+  function parse(text) {
+    const lines = text.replace(/\r\n?/g, '\n').split('\n');
+    const blocks = [];
+    let para = [];
+    let list = null;
+
+    function flushPara() {
+      if (para.length) blocks.push({ type: 'p', text: para.join(' ') });
+      para = [];
+    }
+    function flushList() {
+      if (list) blocks.push(list);
+      list = null;
+    }
+
+    for (const raw of lines) {
+      const line = raw.replace(/\t/g, '    ');
+      if (!line.trim()) { flushPara(); flushList(); continue; }
+      if (/^\s*([-*_])\s*\1\s*\1[\s\1]*$/.test(line)) {      // --- divider
+        flushPara(); flushList(); continue;
+      }
+
+      const h = headingOf(line);
+      if (h) { flushPara(); flushList(); blocks.push({ type: 'h', ...h }); continue; }
+
+      const b = line.match(/^(\s*)([-*•+]|\d+[.)])\s+(.*)$/);
+      if (b) {
+        flushPara();
+        const ordered = /\d/.test(b[2]);
+        const depth = Math.min(3, Math.floor(b[1].length / 2));
+        if (!list) list = { type: 'list', items: [] };
+        list.items.push({ depth, ordered, text: b[3] });
+        continue;
+      }
+
+      // A plain line right under a bullet continues that bullet
+      if (list && /^\s{2,}/.test(line)) {
+        list.items[list.items.length - 1].text += ' ' + line.trim();
+        continue;
+      }
+      flushList();
+      para.push(line.trim());
+    }
+    flushPara(); flushList();
+    return blocks;
+  }
+
+  function listHtml(items) {
+    // Builds nested <ul>/<ol> from items that carry a depth
+    let html = '';
+    const stack = [];
+    for (const it of items) {
+      while (stack.length > it.depth + 1) html += '</li></' + stack.pop() + '>';
+      if (stack.length === it.depth + 1) {
+        html += '</li>';
+      }
+      while (stack.length < it.depth + 1) {
+        const tag = it.ordered ? 'ol' : 'ul';
+        html += '<' + tag + '>';
+        stack.push(tag);
+      }
+      html += '<li>' + inline(escapeHtml(it.text));
+    }
+    while (stack.length) html += '</li></' + stack.pop() + '>';
+    return html;
+  }
+
+  function blockHtml(b) {
+    if (b.type === 'p') return '<p>' + inline(escapeHtml(b.text)) + '</p>';
+    if (b.type === 'list') return listHtml(b.items);
+    if (b.type === 'h') {
+      const tag = b.level <= 2 ? 'h4' : 'h5';
+      return '<' + tag + ' class="nv-sub">' + inline(escapeHtml(b.text)) + '</' + tag + '>';
+    }
+    return '';
+  }
+
+  function plainText(s) {
+    return s.replace(/\*\*|__|`/g, '').replace(/(^|\s)\*(\S)/g, '$1$2');
+  }
+
+  /*
+   * renderNotes(text, el)
+   * Fills el with the formatted notes. Returns the number of sections.
+   */
+  function renderNotes(text, el) {
+    el.classList.add('notes-view');
+    el.innerHTML = '';
+    if (!text || !text.trim()) {
+      el.textContent = 'No notes generated.';
+      return 0;
+    }
+
+    let blocks = parse(text);
+
+    // A single top "# Title" is the lecture name. The title bar already
+    // shows that, so drop it here.
+    const hs = blocks.filter(b => b.type === 'h');
+    if (blocks[0] && blocks[0].type === 'h' && blocks[0].level === 1
+        && hs.filter(b => b.level === 1).length === 1 && hs.length > 1) {
+      blocks = blocks.slice(1);
+    }
+
+    // Sections start at the biggest heading level that is left
+    const levels = blocks.filter(b => b.type === 'h').map(b => b.level);
+    const top = levels.length ? Math.min(...levels) : null;
+
+    const intro = [];
+    const sections = [];
+    for (const b of blocks) {
+      if (b.type === 'h' && b.level === top) {
+        sections.push({ title: b.text, body: [] });
+      } else if (sections.length) {
+        sections[sections.length - 1].body.push(b);
+      } else {
+        intro.push(b);
+      }
+    }
+
+    // Too few headings to be worth a menu: show it as one page
+    if (sections.length < 2) {
+      el.innerHTML = '<div class="nv-body">' + blocks.map(blockHtml).join('') + '</div>';
+      return sections.length;
+    }
+
+    let html = '<div class="nv-toolbar">'
+      + '<div class="nv-jump"><span class="nv-jump-label">Jump to</span>'
+      + sections.map((s, i) =>
+          '<button type="button" class="nv-chip" data-sec="' + i + '">'
+          + escapeHtml(plainText(s.title)) + '</button>').join('')
+      + '</div>'
+      + '<button type="button" class="nv-fold-all" data-open="1">Collapse all</button>'
+      + '</div>';
+
+    if (intro.length) html += '<div class="nv-body nv-intro">' + intro.map(blockHtml).join('') + '</div>';
+
+    html += sections.map((s, i) =>
+      '<details class="nv-section" open data-sec="' + i + '">'
+      + '<summary><span class="nv-num">' + (i + 1) + '</span>'
+      + '<span class="nv-title">' + inline(escapeHtml(s.title)) + '</span></summary>'
+      + '<div class="nv-body">' + s.body.map(blockHtml).join('') + '</div>'
+      + '</details>').join('');
+
+    el.innerHTML = html;
+
+    el.querySelectorAll('.nv-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        const sec = el.querySelector('details.nv-section[data-sec="' + chip.dataset.sec + '"]');
+        if (!sec) return;
+        sec.open = true;
+        // Scroll inside the notes box, not the whole window
+        const top = el.scrollTop + sec.getBoundingClientRect().top
+                    - el.getBoundingClientRect().top - 8;
+        el.scrollTo({ top, behavior: 'smooth' });
+      });
+    });
+
+    const foldBtn = el.querySelector('.nv-fold-all');
+    foldBtn.addEventListener('click', () => {
+      const open = foldBtn.dataset.open === '1';
+      el.querySelectorAll('details.nv-section').forEach(d => { d.open = !open; });
+      foldBtn.dataset.open = open ? '0' : '1';
+      foldBtn.textContent = open ? 'Expand all' : 'Collapse all';
+    });
+
+    return sections.length;
+  }
+
+  window.renderNotes = renderNotes;
+  window._notesParse = parse;   // for tests
+})();

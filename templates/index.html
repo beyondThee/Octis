@@ -1371,6 +1371,65 @@
 
   .tab-content.active { display: block; }
 
+  /* ── Notes tab: formatted study view (static/notes_view.js) ── */
+  #tab-notes.notes-view { white-space: normal; padding-top: 0; color: var(--text); }
+  .notes-view .nv-toolbar {
+    position: sticky; top: 0; z-index: 2;
+    display: flex; align-items: flex-start; gap: 10px;
+    margin: 0 -24px 6px; padding: 12px 24px 10px;
+    background: var(--card); border-bottom: 1px solid var(--border);
+  }
+  .notes-view .nv-jump { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; flex: 1; }
+  .notes-view .nv-jump-label {
+    font-size: 11px; font-weight: 700; letter-spacing: 0.06em;
+    text-transform: uppercase; color: var(--muted); margin-right: 2px;
+  }
+  .notes-view .nv-chip, .notes-view .nv-fold-all {
+    font-family: 'DM Sans', sans-serif; font-size: 12.5px; line-height: 1.3;
+    padding: 5px 11px; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--border); background: transparent; color: var(--text-sub);
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+  }
+  .notes-view .nv-chip:hover { background: var(--blue-light); color: var(--blue); border-color: var(--blue); }
+  .notes-view .nv-fold-all { white-space: nowrap; color: var(--muted); }
+  .notes-view .nv-fold-all:hover { color: var(--blue); }
+  .notes-view .nv-section { border-bottom: 1px solid var(--border); }
+  .notes-view .nv-section:last-child { border-bottom: none; }
+  .notes-view .nv-section > summary {
+    list-style: none; cursor: pointer; display: flex; align-items: center; gap: 12px;
+    padding: 16px 0 12px;
+    font-family: 'DM Serif Display', serif; font-size: 20px; line-height: 1.3; color: var(--text);
+  }
+  .notes-view .nv-section > summary::-webkit-details-marker { display: none; }
+  .notes-view .nv-section > summary::after {
+    content: '\25BE'; margin-left: auto; font-size: 14px; color: var(--muted);
+    transition: transform 0.2s;
+  }
+  .notes-view .nv-section:not([open]) > summary::after { transform: rotate(-90deg); }
+  .notes-view .nv-num {
+    flex: 0 0 auto; width: 26px; height: 26px; border-radius: 8px;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--blue-light); color: var(--blue);
+    font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 700;
+  }
+  .notes-view .nv-body { padding: 0 4px 14px 38px; font-size: 15px; line-height: 1.75; }
+  .notes-view .nv-intro { padding-left: 0; padding-top: 8px; }
+  .notes-view .nv-body p { margin: 0 0 10px; }
+  .notes-view .nv-body ul, .notes-view .nv-body ol { margin: 0 0 10px; padding-left: 20px; }
+  .notes-view .nv-body li { margin: 3px 0; }
+  .notes-view .nv-body li::marker { color: var(--blue); }
+  .notes-view .nv-body strong { color: var(--text); font-weight: 700; }
+  .notes-view .nv-body code {
+    font-size: 13px; padding: 1px 5px; border-radius: 5px; background: var(--blue-light);
+  }
+  .notes-view .nv-sub {
+    margin: 14px 0 6px; font-family: 'DM Sans', sans-serif;
+    font-size: 15px; font-weight: 700; color: var(--text);
+  }
+  .notes-view h5.nv-sub {
+    font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted);
+  }
+
   /* ── Scrollbar styling ────────────────────────────────────── */
   ::-webkit-scrollbar { width: 6px; }
   ::-webkit-scrollbar-track { background: transparent; }
@@ -3647,7 +3706,7 @@
     document.getElementById('resultsMeta').textContent  =
       `Saved · ${entry.date || ''} · ${entry.duration || ''}`;
 
-    document.getElementById('tab-notes').textContent          = results.notes      || 'No notes generated.';
+    renderNotes(results.notes || '', document.getElementById('tab-notes'));
     document.getElementById('flashcardsEdit').value            = results.flashcards || '';
     loadCardList(results.flashcards || '');
     document.getElementById('tab-summary').textContent         = results.summary    || 'No summary generated.';
@@ -4138,6 +4197,7 @@
     });
   };
 </script>
+<script src="/static/notes_view.js"></script>
 <script src="/static/practice.js"></script>
 </body>
 </html>
