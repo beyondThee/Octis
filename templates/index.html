@@ -1426,6 +1426,33 @@
     margin: 14px 0 6px; font-family: 'DM Sans', sans-serif;
     font-size: 15px; font-weight: 700; color: var(--text);
   }
+  .notes-view .nv-know {
+    margin: 12px 0; padding: 12px 16px 4px; border-radius: 12px;
+    background: #FFF7E0; border-left: 4px solid #F2B705; color: #3A3000;
+  }
+  [data-theme="dark"] .notes-view .nv-know {
+    background: #3a3214; color: #F5EBC8;
+  }
+  .notes-view .nv-know strong { color: inherit; }
+  .notes-view .nv-know-label, .notes-view .nv-quiz-label {
+    font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+    margin-bottom: 4px; opacity: 0.75;
+  }
+  .notes-view .nv-quiz {
+    margin: 12px 0; padding: 12px 16px; border-radius: 12px;
+    background: var(--blue-light); border-left: 4px solid var(--blue);
+  }
+  .notes-view .nv-quiz-label { color: var(--blue); opacity: 1; }
+  .notes-view .nv-q { font-weight: 600; color: var(--text); margin-bottom: 6px; }
+  .notes-view .nv-a > summary {
+    display: inline-block; cursor: pointer; list-style: none;
+    font-size: 13px; font-weight: 600; color: var(--blue);
+    padding: 4px 12px; border: 1px solid var(--blue); border-radius: 999px;
+  }
+  .notes-view .nv-a > summary::-webkit-details-marker { display: none; }
+  .notes-view .nv-a[open] > summary { margin-bottom: 8px; }
+  .notes-view .nv-a .nv-hide, .notes-view .nv-a[open] .nv-show { display: none; }
+  .notes-view .nv-a[open] .nv-hide { display: inline; }
   .notes-view h5.nv-sub {
     font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted);
   }

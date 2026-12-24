@@ -119,6 +119,54 @@
     return '';
   }
 
+  // Inside a section, the study guide parts get their own look:
+  // "Know this cold" becomes a highlighted box, and a "Practice question"
+  // shows the question with the answer hidden until clicked.
+  const KNOW_RE = /^(know this cold|must know|key points?)$/i;
+  const QUIZ_RE = /^(practice|exam|test yourself|check yourself)( question)?s?$/i;
+
+  function qaHtml(text) {
+    const m = text.match(/^Q[:.]\s*([\s\S]+?)\s+A[:.]\s*([\s\S]+)$/);
+    if (!m) return null;
+    return '<div class="nv-quiz"><div class="nv-quiz-label">Practice question</div>'
+      + '<div class="nv-q">' + inline(escapeHtml(m[1])) + '</div>'
+      + '<details class="nv-a"><summary><span class="nv-show">Show answer</span><span class="nv-hide">Hide answer</span></summary>'
+      + '<div>' + inline(escapeHtml(m[2])) + '</div></details></div>';
+  }
+
+  function sectionBodyHtml(body) {
+    let html = '';
+    let mode = null;          // 'know' | 'quiz' | null
+    let know = '';
+    const closeKnow = () => {
+      if (know) html += '<div class="nv-know"><div class="nv-know-label">Know this cold</div>' + know + '</div>';
+      know = '';
+    };
+    for (const b of body) {
+      if (b.type === 'h') {
+        const t = plainText(b.text).replace(/[:.!]+$/, '').trim();
+        if (KNOW_RE.test(t)) { closeKnow(); mode = 'know'; continue; }
+        if (QUIZ_RE.test(t)) { closeKnow(); mode = 'quiz'; continue; }
+        closeKnow(); mode = null;
+        html += blockHtml(b);
+        continue;
+      }
+      if (mode === 'know') { know += blockHtml(b); continue; }
+      if (mode === 'quiz' && b.type === 'p') {
+        const q = qaHtml(b.text);
+        if (q) { html += q; continue; }
+      }
+      // A "Q: ... A: ..." anywhere else still gets a hidden answer
+      if (b.type === 'p' && /^Q[:.]\s/.test(b.text)) {
+        const q = qaHtml(b.text);
+        if (q) { html += q; continue; }
+      }
+      html += blockHtml(b);
+    }
+    closeKnow();
+    return html;
+  }
+
   function plainText(s) {
     return s.replace(/\*\*|__|`/g, '').replace(/(^|\s)\*(\S)/g, '$1$2');
   }
@@ -163,7 +211,7 @@
 
     // Too few headings to be worth a menu: show it as one page
     if (sections.length < 2) {
-      el.innerHTML = '<div class="nv-body">' + blocks.map(blockHtml).join('') + '</div>';
+      el.innerHTML = '<div class="nv-body nv-intro">' + sectionBodyHtml(blocks) + '</div>';
       return sections.length;
     }
 
@@ -182,7 +230,7 @@
       '<details class="nv-section" open data-sec="' + i + '">'
       + '<summary><span class="nv-num">' + (i + 1) + '</span>'
       + '<span class="nv-title">' + inline(escapeHtml(s.title)) + '</span></summary>'
-      + '<div class="nv-body">' + s.body.map(blockHtml).join('') + '</div>'
+      + '<div class="nv-body">' + sectionBodyHtml(s.body) + '</div>'
       + '</details>').join('');
 
     el.innerHTML = html;
