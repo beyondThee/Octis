@@ -234,7 +234,7 @@
   // "Review this" tag, plus a dot on its Jump to chip.
   function markWeakSpots(el, missed) {
     const secs = el._nvSections || [];
-    el.querySelectorAll('.nv-weak').forEach(x => x.remove());
+    el.querySelectorAll('.nv-weak, .nv-missed').forEach(x => x.remove());
     el.querySelectorAll('.nv-chip.is-weak').forEach(x => x.classList.remove('is-weak'));
     if (!secs.length || !missed || !missed.length) return 0;
 
@@ -249,15 +249,17 @@
     secWords.forEach(m => m.forEach((_, t) => df.set(t, (df.get(t) || 0) + 1)));
 
     const counts = secs.map(() => 0);
-    missed.forEach(text => {
-      const ws = new Set(words(text));
+    const lists = secs.map(() => []);
+    missed.forEach(item => {
+      if (typeof item === 'string') item = { q: item, a: '' };
+      const ws = new Set(words(item.q + ' ' + (item.a || '')));
       let best = -1, bestScore = 0;
       secWords.forEach((m, i) => {
         let sc = 0;
         ws.forEach(t => { if (m.has(t)) sc += m.get(t) * Math.log(1 + secs.length / df.get(t)); });
         if (sc > bestScore) { bestScore = sc; best = i; }
       });
-      if (best >= 0) counts[best]++;
+      if (best >= 0) { counts[best]++; lists[best].push(item); }
     });
 
     let tagged = 0;
@@ -271,11 +273,37 @@
         tag.textContent = 'Review this \u00B7 ' + n + ' missed';
         sum.querySelector('.nv-title').after(tag);
       }
+      // The exact questions missed, with the right answers, at the top
+      // of the section. Clicking the tag opens or closes this list.
+      const body = el.querySelector('details.nv-section[data-sec="' + i + '"] > .nv-body');
+      if (body) {
+        const box = document.createElement('div');
+        box.className = 'nv-missed';
+        box.innerHTML = '<div class="nv-missed-label">You missed ' + (n === 1 ? 'this' : 'these') + '</div>'
+          + '<ul>' + lists[i].map(it =>
+              '<li><div class="nv-missed-q">' + escapeHtml(stripMarks(it.q)) + '</div>'
+              + (it.a ? '<div class="nv-missed-a"><span>Answer:</span> ' + escapeHtml(stripMarks(it.a)) + '</div>' : '')
+              + '</li>').join('') + '</ul>';
+        const find = body.querySelector(':scope > .nv-find');
+        if (find) find.after(box); else body.prepend(box);
+        const tag = sum && sum.querySelector('.nv-weak');
+        if (tag) {
+          tag.title = 'Show what you missed';
+          tag.addEventListener('click', e => {
+            e.preventDefault();               // don't fold the section
+            const sec = tag.closest('details');
+            if (!sec.open) { sec.open = true; box.hidden = false; }
+            else box.hidden = !box.hidden;
+          });
+        }
+      }
       const chip = el.querySelector('.nv-chip[data-sec="' + i + '"]');
       if (chip) chip.classList.add('is-weak');
     });
     return tagged;
   }
+
+  function stripMarks(s) { return String(s || '').replace(/\*\*|__|`/g, '').replace(/<[^>]+>/g, ''); }
 
   function plainText(s) {
     return s.replace(/\*\*|__|`/g, '').replace(/(^|\s)\*(\S)/g, '$1$2');

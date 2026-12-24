@@ -1508,6 +1508,23 @@
     padding: 3px 10px; border-radius: 999px; white-space: nowrap;
   }
   [data-theme="dark"] .notes-view .nv-weak { color: #FFB59C; background: #3b2018; border-color: #6b3424; }
+  .notes-view .nv-weak { cursor: pointer; }
+  .notes-view .nv-missed {
+    clear: both; margin: 4px 0 12px; padding: 10px 16px; border-radius: 12px;
+    background: #FDECE6; border-left: 4px solid #D85A30; color: #3a1a10;
+  }
+  [data-theme="dark"] .notes-view .nv-missed { background: #3b2018; color: #F7DED5; }
+  .notes-view .nv-missed-label {
+    font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+    color: #B3401A; margin-bottom: 4px;
+  }
+  [data-theme="dark"] .notes-view .nv-missed-label { color: #FFB59C; }
+  .notes-view .nv-missed ul { margin: 0; padding-left: 18px; }
+  .notes-view .nv-missed li { margin: 6px 0; }
+  .notes-view .nv-missed li::marker { color: #D85A30; }
+  .notes-view .nv-missed-q { font-weight: 600; }
+  .notes-view .nv-missed-a { font-size: 14px; }
+  .notes-view .nv-missed-a span { font-weight: 700; }
   .notes-view .nv-chip.is-weak::before {
     content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%;
     background: #D85A30; margin-right: 6px; vertical-align: 1px;
@@ -3833,10 +3850,14 @@
     if (typeof practiceQuestions !== 'undefined' && typeof practiceAnswers !== 'undefined') {
       practiceQuestions.forEach((q, i) => {
         const a = practiceAnswers[i];
-        if (a && (!a.correct || !a.confident)) missed.push((q.question || '') + ' ' + (q.model_answer || q.answer || ''));
+        if (!a || (a.correct && a.confident)) return;
+        let ans = q.model_answer || q.answer || '';
+        if (q.type === 'mc' && q.choices) ans = q.choices[q.correct_index] || ans;
+        else if (q.type === 'tf') ans = (q.correct_answer ? 'True' : 'False') + (q.explanation ? '. ' + q.explanation : '');
+        missed.push({ q: q.question || '', a: ans });
       });
     }
-    (window._weakFlashcards || []).forEach(c => missed.push((c.question || '') + ' ' + (c.model_answer || '')));
+    (window._weakFlashcards || []).forEach(c => missed.push({ q: c.question || '', a: c.model_answer || '' }));
     if (typeof markWeakSpots === 'function') markWeakSpots(document.getElementById('tab-notes'), missed);
   }
 
