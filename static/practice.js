@@ -928,7 +928,11 @@ document.addEventListener("DOMContentLoaded", function () {
         window._weakFlashcards = [];
         if (typeof studyCards !== "undefined" && typeof studyQueue !== "undefined") {
           for (var i = 0; i < studyCards.length; i++) {
-            if (studyQueue.indexOf(i) !== -1) {
+            // Only cards the student actually missed this round. (studyQueue
+            // holds every card, so checking it made ALL cards "weak".)
+            var missedIt = (typeof studyMissed !== "undefined")
+              ? studyMissed.has(i) : studyQueue.indexOf(i) !== -1;
+            if (missedIt) {
               window._weakFlashcards.push({
                 type: "open",
                 question: cleanQuestion(studyCards[i].q),
