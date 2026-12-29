@@ -161,6 +161,12 @@ class NoteGenerator:
             payload["avoid"] = avoid   # questions the notes already ask
         return self._post("/practice-test", payload, 150)
 
+    def generate_variant(self, question, answer, qtype, context="", avoid=None):
+        """A new question on the same idea as one the student missed."""
+        data = self._post("/variant", {"question": question, "answer": answer, "type": qtype,
+                                       "context": context, "avoid": avoid or []}, 60)
+        return data["question"]
+
     def generate_cram(self, lectures, count=40):
         """
         lectures: [{"title": str, "flashcards": str}, ...]

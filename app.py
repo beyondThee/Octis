@@ -457,6 +457,7 @@ def get_history_entry(index):
         "date":       entry.get("date", ""),
         "duration":   entry.get("duration", ""),
         "status":     entry.get("status", "generated"),
+        "folder":     folder,
         "notes":      read_file("notes.txt"),
         "flashcards": read_file("flashcards.txt"),
         "summary":    read_file("summary.txt"),
@@ -688,6 +689,83 @@ def card_progress(index):
     )
     return jsonify(card)
 
+
+
+# ── Spaced review of missed questions (store.review_*) ─────────
+
+def _my_folder(folder):
+    """Only lectures that belong to the signed-in account."""
+    folder = (folder or "").strip()
+    if not folder:
+        return ""
+    mine = {e.get("folder", "") for _, e in load_user_history()}
+    return folder if folder in mine else ""
+
+
+@app.route("/api/review", methods=["GET"])
+def review_list():
+    folder = _my_folder(request.args.get("folder"))
+    if not folder:
+        return jsonify({"items": []})
+    return jsonify({"items": list(store.load_review(folder).values()),
+                    "today": datetime.now().date().isoformat()})
+
+
+@app.route("/api/review/answer", methods=["POST"])
+def review_answer():
+    data   = request.get_json() or {}
+    folder = _my_folder(data.get("folder"))
+    if not folder:
+        return jsonify({"ok": False})
+    q   = data.get("question") or {}
+    key = (data.get("key") or q.get("question") or "").strip()
+    if data.get("correct"):
+        item = store.review_right(folder, key, data.get("kind") or "other")
+    else:
+        item = store.review_miss(folder, q, key=key)
+    return jsonify({"ok": True, "item": item})
+
+
+@app.route("/api/review/variant", methods=["POST"])
+@counts_as_busy
+def review_variant():
+    data   = request.get_json() or {}
+    folder = _my_folder(data.get("folder"))
+    key    = (data.get("key") or "").strip()
+    item   = store.load_review(folder).get(key) if folder else None
+    if not item:
+        return jsonify({"error": "That question is not on your review list."}), 404
+    orig = item.get("question") or {}
+    answer = orig.get("model_answer") or orig.get("answer") or ""
+    if orig.get("type") == "mc" and orig.get("choices"):
+        try:
+            answer = orig["choices"][orig["correct_index"]]
+        except Exception:
+            pass
+    elif orig.get("type") == "tf":
+        answer = "True" if orig.get("correct_answer") else "False"
+    try:
+        q = NoteGenerator(jwt_token=state["jwt_token"]).generate_variant(
+            orig.get("question", key), answer, orig.get("type", ""),
+            context=str(data.get("context") or "")[:4000],
+            avoid=item.get("versions", [])[-10:],
+        )
+    except Exception as e:
+        return jsonify({"error": str(e), "reason": getattr(e, "reason", "")}), 502
+    return jsonify({"item": store.review_set_variant(folder, key, q)})
+
+
+@app.route("/api/review/due", methods=["GET"])
+def review_due():
+    """Lectures with review questions due today, for the home screen card."""
+    scoped = load_user_history()
+    counts = store.review_due_counts([e.get("folder", "") for _, e in scoped])
+    out = []
+    for i, (_, e) in enumerate(scoped):
+        n = counts.get(e.get("folder", ""))
+        if n:
+            out.append({"index": i, "name": e.get("name", "Lecture"), "due": n})
+    return jsonify({"lectures": out, "total": sum(x["due"] for x in out)})
 
 @app.route("/api/classes", methods=["GET", "POST"])
 def classes_route():

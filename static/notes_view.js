@@ -232,11 +232,15 @@
   // or was unsure of. Each one is matched to the section it is about
   // (shared words, rare ones count more) and that section gets a
   // "Review this" tag, plus a dot on its Jump to chip.
-  function markWeakSpots(el, missed) {
+  // opts.renderBox(box, list): fills a section's box (review.js uses this
+  //   for the interactive review list); default is a plain read-only list.
+  // opts.tagText(list): the tag beside the section title.
+  function markWeakSpots(el, missed, opts) {
+    opts = opts || {};
     const secs = el._nvSections || [];
     el.querySelectorAll('.nv-weak, .nv-missed').forEach(x => x.remove());
     el.querySelectorAll('.nv-chip.is-weak').forEach(x => x.classList.remove('is-weak'));
-    if (!secs.length || !missed || !missed.length) return 0;
+    if (!missed || !missed.length) return 0;
 
     const secWords = secs.map(sec => {
       const m = new Map();
@@ -248,8 +252,8 @@
     const df = new Map();
     secWords.forEach(m => m.forEach((_, t) => df.set(t, (df.get(t) || 0) + 1)));
 
-    const counts = secs.map(() => 0);
     const lists = secs.map(() => []);
+    const loose = [];                 // matched no section (or notes have none)
     missed.forEach(item => {
       if (typeof item === 'string') item = { q: item, a: '' };
       const ws = new Set(words(item.q + ' ' + (item.a || '')));
@@ -259,31 +263,38 @@
         ws.forEach(t => { if (m.has(t)) sc += m.get(t) * Math.log(1 + secs.length / df.get(t)); });
         if (sc > bestScore) { bestScore = sc; best = i; }
       });
-      if (best >= 0) { counts[best]++; lists[best].push(item); }
+      if (best >= 0) lists[best].push(item); else loose.push(item);
     });
 
+    const fill = (box, list) => {
+      if (opts.renderBox) { opts.renderBox(box, list); return; }
+      box.innerHTML = '<div class="nv-missed-label">You missed ' + (list.length === 1 ? 'this' : 'these') + '</div>'
+        + '<ul>' + list.map(it =>
+            '<li><div class="nv-missed-q">' + escapeHtml(stripMarks(it.q)) + '</div>'
+            + (it.a ? '<div class="nv-missed-a"><span>Answer:</span> ' + escapeHtml(stripMarks(it.a)) + '</div>' : '')
+            + '</li>').join('') + '</ul>';
+    };
+    const tagText = list => opts.tagText ? opts.tagText(list)
+      : 'Review this \u00B7 ' + list.length + ' missed';
+
     let tagged = 0;
-    counts.forEach((n, i) => {
-      if (!n) return;
+    lists.forEach((list, i) => {
+      if (!list.length) return;
       tagged++;
       const sum = el.querySelector('details.nv-section[data-sec="' + i + '"] > summary');
       if (sum) {
         const tag = document.createElement('span');
         tag.className = 'nv-weak';
-        tag.textContent = 'Review this \u00B7 ' + n + ' missed';
+        tag.textContent = tagText(list);
         sum.querySelector('.nv-title').after(tag);
       }
-      // The exact questions missed, with the right answers, at the top
-      // of the section. Clicking the tag opens or closes this list.
+      // The exact questions missed, at the top of the section.
+      // Clicking the tag opens or closes this list.
       const body = el.querySelector('details.nv-section[data-sec="' + i + '"] > .nv-body');
       if (body) {
         const box = document.createElement('div');
         box.className = 'nv-missed';
-        box.innerHTML = '<div class="nv-missed-label">You missed ' + (n === 1 ? 'this' : 'these') + '</div>'
-          + '<ul>' + lists[i].map(it =>
-              '<li><div class="nv-missed-q">' + escapeHtml(stripMarks(it.q)) + '</div>'
-              + (it.a ? '<div class="nv-missed-a"><span>Answer:</span> ' + escapeHtml(stripMarks(it.a)) + '</div>' : '')
-              + '</li>').join('') + '</ul>';
+        fill(box, list);
         const find = body.querySelector(':scope > .nv-find');
         if (find) find.after(box); else body.prepend(box);
         const tag = sum && sum.querySelector('.nv-weak');
@@ -300,6 +311,14 @@
       const chip = el.querySelector('.nv-chip[data-sec="' + i + '"]');
       if (chip) chip.classList.add('is-weak');
     });
+
+    if (loose.length) {
+      const box = document.createElement('div');
+      box.className = 'nv-missed nv-missed-top';
+      fill(box, loose);
+      const bar = el.querySelector(':scope > .nv-toolbar');
+      if (bar) bar.after(box); else el.prepend(box);
+    }
     return tagged;
   }
 

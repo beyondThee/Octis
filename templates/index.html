@@ -1371,6 +1371,65 @@
 
   .tab-content.active { display: block; }
 
+  /* ── Spaced review (static/review.js) ── */
+  .notes-view .rv-item { margin: 10px 0; }
+  .notes-view .rv-status { font-size: 13px; margin: 2px 0 6px; opacity: 0.85; }
+  .notes-view .rv-due .rv-status, .notes-view .rv-now .rv-status { font-weight: 700; opacity: 1; }
+  .notes-view .rv-btn {
+    font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 600; cursor: pointer;
+    padding: 6px 14px; border-radius: 999px; border: 1px solid #D85A30;
+    background: #fff; color: #B3401A; margin-right: 6px;
+  }
+  .notes-view .rv-now .rv-btn, .notes-view .rv-due .rv-btn { background: #D85A30; color: #fff; }
+  .notes-view .rv-later .rv-btn { border-color: #e6b3a3; color: #8a4a35; }
+  .notes-view .rv-btn:disabled { opacity: 0.6; cursor: default; }
+  [data-theme="dark"] .notes-view .rv-btn { background: transparent; color: #FFB59C; }
+  .notes-view .rv-quiz {
+    margin-top: 8px; padding: 12px 14px; border-radius: 10px; background: var(--card); color: var(--text);
+    border: 1px solid var(--border);
+  }
+  .notes-view .rv-q { font-weight: 600; margin-bottom: 8px; }
+  .notes-view .rv-choices { display: flex; flex-direction: column; gap: 6px; }
+  .notes-view .rv-tf { flex-direction: row; }
+  .notes-view .rv-choice {
+    text-align: left; font-family: 'DM Sans', sans-serif; font-size: 14px; cursor: pointer;
+    padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); color: var(--text);
+  }
+  .notes-view .rv-tf .rv-choice { flex: 1; text-align: center; font-weight: 600; }
+  .notes-view .rv-choice:hover:not(:disabled) { border-color: var(--blue); }
+  .notes-view .rv-choice.is-right { background: #E3F4EC; border-color: #1D9E75; color: #0F5A42; }
+  .notes-view .rv-choice.is-wrong { background: #FBE4E4; border-color: #A32D2D; color: #7a1f1f; }
+  .notes-view .rv-input {
+    width: 100%; min-height: 70px; box-sizing: border-box; padding: 10px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--card); color: var(--text);
+    font-family: 'DM Sans', sans-serif; font-size: 14px; margin-bottom: 8px; resize: vertical;
+  }
+  .notes-view .rv-feedback { margin-top: 10px; font-size: 14px; }
+  .notes-view .rv-feedback.is-right b { color: #1D9E75; }
+  .notes-view .rv-feedback.is-wrong b { color: #A32D2D; }
+  .notes-view .rv-feedback .rv-btn { margin-top: 8px; }
+  .notes-view .rv-self { margin-top: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 600; }
+  .notes-view .rv-err { color: #A32D2D; font-size: 13px; }
+  .notes-view .nv-missed-top { margin-top: 12px; }
+  #reviewDueCard {
+    margin: 0 0 18px; padding: 16px 18px; border-radius: 16px;
+    background: #FFF1EC; border: 1px solid #F3B9A5; color: #3a1a10;
+  }
+  [data-theme="dark"] #reviewDueCard { background: #3b2018; border-color: #6b3424; color: #F7DED5; }
+  #reviewDueCard .rd-head { display: flex; flex-direction: column; margin-bottom: 10px; }
+  #reviewDueCard .rd-title { font-family: 'DM Serif Display', serif; font-size: 20px; }
+  #reviewDueCard .rd-title::before { content: '\1F4DA\FE0E  '; }
+  #reviewDueCard .rd-sub { font-size: 13px; opacity: 0.8; }
+  #reviewDueCard .rd-list { display: flex; flex-wrap: wrap; gap: 8px; }
+  #reviewDueCard .rd-lec {
+    font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 600; cursor: pointer;
+    padding: 8px 14px; border-radius: 12px; border: none; background: #D85A30; color: #fff;
+  }
+  #reviewDueCard .rd-lec span {
+    display: inline-block; min-width: 20px; margin-left: 6px; padding: 0 6px; border-radius: 999px;
+    background: rgba(255,255,255,0.25); font-size: 12px;
+  }
+
   /* ── Print / Save PDF (static/print_pack.js) ── */
   #results-screen { position: relative; }
   .print-pack-btn {
@@ -3815,6 +3874,8 @@
     renderNotes(results.notes || '', document.getElementById('tab-notes'), {
       onFind: sec => showInTranscript(sec, results.transcript || ''),
     });
+    // Missed questions saved for this lecture show up right away
+    setTimeout(() => { if (typeof refreshNotesWeakSpots === 'function') refreshNotesWeakSpots(); }, 0);
     document.getElementById('flashcardsEdit').value            = results.flashcards || '';
     loadCardList(results.flashcards || '');
     document.getElementById('tab-summary').textContent         = results.summary    || 'No summary generated.';
@@ -3846,6 +3907,8 @@
 
   // ── Weak Spots → notes: tag the sections the student missed ──
   function refreshNotesWeakSpots() {
+    // Saved review list (survives closing the app) when this lecture has a folder
+    if (window.qnReviewRefresh && (window._currentResultsEntry || {}).folder) { qnReviewRefresh(); return; }
     // Only real misses (wrong answers), and the latest try wins: a question
     // later answered right (retake or Weak Spots tab) drops off the list.
     const latest = new Map();          // question text -> {q, a, wrong}
@@ -4095,6 +4158,11 @@
     }
 
     if (rating !== 'remember') studyMissed.add(idx);
+    if (window.qnReviewRecord && studyCards[idx]) {
+      const c = studyCards[idx];
+      const key = (typeof cleanQuestion === 'function') ? cleanQuestion(c.q) : c.q;
+      qnReviewRecord({ type: 'open', question: key, model_answer: c.a }, rating === 'remember');
+    }
     if (rating === 'forgot') {
       rememberedCards.delete(idx);
       requeueCard(idx, 4);
@@ -4360,6 +4428,7 @@
 </script>
 <script src="/static/notes_view.js"></script>
 <script src="/static/print_pack.js"></script>
+<script src="/static/review.js"></script>
 <script src="/static/practice.js"></script>
 </body>
 </html>

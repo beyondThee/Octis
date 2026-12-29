@@ -474,6 +474,7 @@ function answerMC(idx, choiceIdx) {
   var correct   = choiceIdx === q.correct_index;
 
   practiceAnswers[idx] = { t: Date.now(), correct: correct, confident: confident, type: "mc" };
+  if (window.qnReviewRecord) qnReviewRecord(q, correct);   // spaced review list
   if (correct) sndCorrect(); else sndWrong();
 
   var btns = document.querySelectorAll("[id^='mc-']");
@@ -516,6 +517,7 @@ function answerTF(idx, answer) {
   var correct   = answer === q.correct_answer;
 
   practiceAnswers[idx] = { t: Date.now(), correct: correct, confident: confident, type: "tf" };
+  if (window.qnReviewRecord) qnReviewRecord(q, correct);   // spaced review list
   if (correct) sndCorrect(); else sndWrong();
 
   var wrap    = document.getElementById("testQuestions");
@@ -559,6 +561,7 @@ function submitOpenEnded(idx) {
     }
     var correct = data.score >= QN_PASS;
     practiceAnswers[idx] = { t: Date.now(), correct: correct, confident: confident, type: "open", score: data.score };
+    if (window.qnReviewRecord) qnReviewRecord(q, correct);   // spaced review list
     if (correct) sndCorrect(); else sndWrong();
 
     if (btn && btn.parentNode) btn.parentNode.removeChild(btn);
@@ -778,6 +781,7 @@ function answerWeakMC(choiceIdx) {
   var confident = isConfident(questionStartTime, q.question, q.choices);
   var correct   = choiceIdx === q.correct_index;
   weakSpotAnswers[weakSpotIndex] = { t: Date.now(), correct: correct, confident: confident, type: "mc" };
+  if (window.qnReviewRecord) qnReviewRecord(q, correct);   // spaced review list
   if (correct && confident) sndCorrect(); else sndWrong();
 
   var btns = document.querySelectorAll("[id^='wmc-']");
@@ -816,6 +820,7 @@ function answerWeakTF(answer) {
   var confident = isConfident(questionStartTime, q.question, ["True", "False"]);
   var correct   = answer === q.correct_answer;
   weakSpotAnswers[weakSpotIndex] = { t: Date.now(), correct: correct, confident: confident, type: "tf" };
+  if (window.qnReviewRecord) qnReviewRecord(q, correct);   // spaced review list
   if (correct && confident) sndCorrect(); else sndWrong();
 
   var wrap    = document.getElementById("weakspotContent");
@@ -857,6 +862,7 @@ function submitWeakOpen() {
     }
     var correct = data.score >= QN_PASS;
     weakSpotAnswers[weakSpotIndex] = { t: Date.now(), correct: correct, confident: confident, type: "open", score: data.score };
+    if (window.qnReviewRecord) qnReviewRecord(q, correct);   // spaced review list
     if (correct && confident) sndCorrect(); else sndWrong();
 
     if (btn && btn.parentNode) btn.parentNode.removeChild(btn);

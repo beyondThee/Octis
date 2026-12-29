@@ -10,6 +10,7 @@ Files
 classes.json        the student's classes (name, colour, meeting pattern)
 card_progress.json  per-card mastery state, keyed by lecture folder
 cram_cache.json     generated cram question pools, keyed by class
+review.json         missed questions and their spaced-review schedule, by lecture folder
 
 lecture_history.json is owned by app.py and only extended here.
 """
@@ -18,7 +19,7 @@ import json
 import os
 import tempfile
 import uuid
-from datetime import datetime
+from datetime import datetime, date, timedelta
 
 DATA_DIR = os.path.join(os.path.expanduser("~"), "Documents", "Octis")
 os.makedirs(DATA_DIR, exist_ok=True)
@@ -26,6 +27,7 @@ os.makedirs(DATA_DIR, exist_ok=True)
 CLASSES_FILE  = os.path.join(DATA_DIR, "classes.json")
 PROGRESS_FILE = os.path.join(DATA_DIR, "card_progress.json")
 CRAM_FILE     = os.path.join(DATA_DIR, "cram_cache.json")
+REVIEW_FILE   = os.path.join(DATA_DIR, "review.json")
 
 # Assigned in order as classes are created. Chosen to stay distinguishable
 # under the common colour-vision deficiencies.
@@ -227,3 +229,119 @@ def merge_cram(class_id, new_questions, new_folders):
     questions = existing.get("questions", []) + new_questions
     folders   = list(dict.fromkeys(existing.get("lectures", []) + new_folders))
     save_cram(class_id, questions, folders)
+
+
+# ── spaced review of missed questions ─────────────────────────
+#
+# Every question a student gets wrong (test, flashcards, Weak Spots)
+# goes on the lecture's review list, keyed by the ORIGINAL question text.
+#
+#   stage 1  just missed        -> ask the SAME question again (lock it in)
+#   stage 2  re-locked          -> tomorrow, a NEW question on the same idea
+#   stage 3  one new version right -> 3 days later, another new version
+#   mastered: new versions answered right on 2 different days
+#
+# Re-asking the exact question mostly tests recognition. A fresh version
+# tests the idea itself, and spacing the reviews out is what makes it stick.
+
+FIRST_GAP_DAYS  = 1
+SECOND_GAP_DAYS = 3
+WINS_TO_MASTER  = 2
+
+
+def _today():
+    return date.today()
+
+
+def _day(d):
+    return d.isoformat()
+
+
+def load_review(folder):
+    return _load(REVIEW_FILE, {}).get(folder, {})
+
+
+def review_miss(folder, question, key=None):
+    """question: the question dict that was answered wrong."""
+    key = (key or question.get("question") or "").strip()
+    if not key:
+        return None
+    everything = _load(REVIEW_FILE, {})
+    lecture    = everything.setdefault(folder, {})
+    item = lecture.get(key) or {
+        "key": key, "question": question, "misses": 0, "versions": [],
+        "created": datetime.now().isoformat(timespec="seconds"),
+    }
+    item.update({
+        "stage":    1,
+        "retry":    question,        # the exact one they missed, asked again
+        "variant":  None,
+        "win_days": [],
+        "next_due": _day(_today()),
+        "mastered": False,
+        "misses":   item.get("misses", 0) + 1,
+        "last_seen": datetime.now().isoformat(timespec="seconds"),
+    })
+    lecture[key] = item
+    _save(REVIEW_FILE, everything)
+    return item
+
+
+def review_right(folder, key, kind):
+    """
+    kind: "retry"   - the same question asked again in the review box
+          "variant" - a new version of the idea
+          "other"   - the original answered right elsewhere (test retake,
+                      flashcards, Weak Spots)
+    Does nothing for questions that are not on the review list.
+    """
+    everything = _load(REVIEW_FILE, {})
+    lecture    = everything.get(folder, {})
+    item       = lecture.get((key or "").strip())
+    if not item or item.get("mastered"):
+        return item
+
+    today = _today()
+    stage = item.get("stage", 1)
+    if stage == 1 and kind in ("retry", "other"):
+        item["stage"]    = 2
+        item["next_due"] = _day(today + timedelta(days=FIRST_GAP_DAYS))
+        item["variant"]  = None
+    elif stage >= 2 and kind == "variant":
+        wins = item.setdefault("win_days", [])
+        if _day(today) not in wins:
+            wins.append(_day(today))
+        item["variant"] = None          # next time, yet another new version
+        if len(wins) >= WINS_TO_MASTER:
+            item["mastered"] = True
+            item["next_due"] = None
+        else:
+            item["stage"]    = 3
+            item["next_due"] = _day(today + timedelta(days=SECOND_GAP_DAYS))
+    item["last_seen"] = datetime.now().isoformat(timespec="seconds")
+    _save(REVIEW_FILE, everything)
+    return item
+
+
+def review_set_variant(folder, key, question):
+    everything = _load(REVIEW_FILE, {})
+    item       = everything.get(folder, {}).get((key or "").strip())
+    if not item:
+        return None
+    item["variant"] = question
+    item.setdefault("versions", []).append(question.get("question", ""))
+    _save(REVIEW_FILE, everything)
+    return item
+
+
+def review_due_counts(folders):
+    """{folder: number of review items due today or earlier} for these lectures."""
+    everything = _load(REVIEW_FILE, {})
+    today = _day(_today())
+    out = {}
+    for f in folders:
+        n = sum(1 for it in everything.get(f, {}).values()
+                if not it.get("mastered") and it.get("next_due") and it["next_due"] <= today)
+        if n:
+            out[f] = n
+    return out
