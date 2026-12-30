@@ -709,11 +709,19 @@ def card_progress(index):
 
 def _my_folder(folder):
     """Only lectures that belong to the signed-in account."""
-    folder = (folder or "").strip()
+    if not isinstance(folder, str):
+        return ""
+    folder = folder.strip()
     if not folder:
         return ""
     mine = {e.get("folder", "") for _, e in load_user_history()}
     return folder if folder in mine else ""
+
+
+def _json_body():
+    """The request's JSON object, or {} for anything else (junk, a list, nothing)."""
+    data = request.get_json(silent=True)
+    return data if isinstance(data, dict) else {}
 
 
 @app.route("/api/review", methods=["GET"])
@@ -727,12 +735,13 @@ def review_list():
 
 @app.route("/api/review/answer", methods=["POST"])
 def review_answer():
-    data   = request.get_json() or {}
+    data   = _json_body()
     folder = _my_folder(data.get("folder"))
     if not folder:
         return jsonify({"ok": False})
-    q   = data.get("question") or {}
-    key = (data.get("key") or q.get("question") or "").strip()
+    q   = data.get("question")
+    q   = q if isinstance(q, dict) else {}
+    key = str(data.get("key") or q.get("question") or "").strip()
     if data.get("correct"):
         item = store.review_right(folder, key, data.get("kind") or "other")
     else:
@@ -743,9 +752,9 @@ def review_answer():
 @app.route("/api/review/variant", methods=["POST"])
 @counts_as_busy
 def review_variant():
-    data   = request.get_json() or {}
+    data   = _json_body()
     folder = _my_folder(data.get("folder"))
-    key    = (data.get("key") or "").strip()
+    key    = str(data.get("key") or "").strip()
     item   = store.load_review(folder).get(key) if folder else None
     if not item:
         return jsonify({"error": "That question is not on your review list."}), 404
@@ -760,7 +769,7 @@ def review_variant():
         answer = "True" if orig.get("correct_answer") else "False"
     try:
         q = NoteGenerator(jwt_token=state["jwt_token"]).generate_variant(
-            orig.get("question", key), answer, orig.get("type", ""),
+            str(orig.get("question") or key)[:1500], str(answer)[:3000], orig.get("type", ""),
             context=str(data.get("context") or "")[:4000],
             avoid=item.get("versions", [])[-10:],
         )
@@ -1081,6 +1090,20 @@ def _write_test(folder, result):
     os.replace(tmp, path)
 
 
+def notes_questions(folder):
+    """The "Q: ..." practice questions the study-guide notes already ask.
+    The practice test is told to skip these so the two never repeat."""
+    import re as _re
+    try:
+        with open(os.path.join(folder or "", "notes.txt"), encoding="utf-8") as f:
+            notes = f.read()
+    except Exception:
+        return []
+    out = [m.group(1).replace("**", "").strip()[:300]
+           for m in _re.finditer(r"^\s*Q[:.]\s*(.+)$", notes, _re.M)]
+    return [q for q in out if q][:30]
+
+
 def prefetch_practice_test(folder, transcript):
     """Start making this lecture's practice test in the background."""
     transcript = (transcript or "").strip()
@@ -1098,7 +1121,8 @@ def prefetch_practice_test(folder, transcript):
 
     def run():
         try:
-            result = NoteGenerator(jwt_token=jwt).generate_practice_test(transcript)
+            result = NoteGenerator(jwt_token=jwt).generate_practice_test(
+                transcript, notes_questions(folder))
             if result.get("questions"):
                 _write_test(folder, result)
         except Exception as e:
@@ -1121,6 +1145,7 @@ def wait_for_background_test(folder, timeout=90):
 
 
 app.config["QN_WAIT_TEST"] = wait_for_background_test
+app.config["QN_NOTES_QUESTIONS"] = notes_questions
 
 
 @app.route("/api/practice-test", methods=["POST"])

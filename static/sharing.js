@@ -307,6 +307,11 @@
         '<button class="share-link-btn danger" data-id="' + esc(data.id) + '" onclick="qnOpenReport(this.dataset.id)">Report</button>' +
       '</div>'
     );
+    // Show the notes formatted, the same way the Notes tab does
+    var prev = document.querySelector("#shareSheet .share-preview");
+    if (prev && data.notes && typeof window.renderNotes === "function") {
+      try { window.renderNotes(data.notes, prev, { plain: true }); } catch (e) {}
+    }
     qnLoadShared(true);   // clears the NEW badge
   };
 

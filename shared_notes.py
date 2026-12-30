@@ -127,7 +127,9 @@ def register(app, state, load_user_history, load_history, save_history, load_cla
         if not transcript:
             return
         try:
-            result = server().generate_practice_test(transcript)
+            avoid_fn = app.config.get("QN_NOTES_QUESTIONS")
+            result = server().generate_practice_test(
+                transcript, avoid_fn(folder) if avoid_fn else None)
         except Exception as e:
             print(f"[share] could not make the practice test: {e}", flush=True)
             return

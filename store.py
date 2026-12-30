@@ -17,7 +17,9 @@ lecture_history.json is owned by app.py and only extended here.
 
 import json
 import os
+import shutil
 import tempfile
+import threading
 import uuid
 from datetime import datetime, date, timedelta
 
@@ -257,16 +259,68 @@ def _day(d):
     return d.isoformat()
 
 
+# One lock for review.json: answers can arrive a split second apart, and
+# without it two saves could each miss the other's change.
+_review_lock = threading.RLock()
+
+MAX_TEXT     = 2000   # longest question/answer text kept
+MAX_VERSIONS = 20     # how many past "new versions" we remember
+
+
+def _load_review_all():
+    """The whole review file as a dict. A broken file is kept as
+    review.json.broken (so nothing is silently lost) and we start fresh."""
+    if not os.path.exists(REVIEW_FILE):
+        return {}
+    try:
+        with open(REVIEW_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception:
+        data = None
+    if isinstance(data, dict):
+        return {k: v for k, v in data.items() if isinstance(v, dict)}
+    try:
+        shutil.copyfile(REVIEW_FILE, REVIEW_FILE + ".broken")
+    except Exception:
+        pass
+    return {}
+
+
+def _clean_question(q):
+    """Keep only the fields a question needs, with sane sizes."""
+    if not isinstance(q, dict):
+        return {}
+    out = {}
+    for k in ("type", "question", "model_answer", "answer", "explanation"):
+        v = q.get(k)
+        if isinstance(v, str):
+            out[k] = v[:MAX_TEXT]
+    if isinstance(q.get("choices"), list):
+        out["choices"] = [str(c)[:MAX_TEXT] for c in q["choices"][:8]]
+    if isinstance(q.get("correct_index"), int):
+        out["correct_index"] = q["correct_index"]
+    if isinstance(q.get("correct_answer"), bool):
+        out["correct_answer"] = q["correct_answer"]
+    return out
+
+
 def load_review(folder):
-    return _load(REVIEW_FILE, {}).get(folder, {})
+    with _review_lock:
+        return _load_review_all().get(folder, {})
 
 
 def review_miss(folder, question, key=None):
     """question: the question dict that was answered wrong."""
-    key = (key or question.get("question") or "").strip()
+    question = _clean_question(question)
+    key = (key or question.get("question") or "").strip()[:MAX_TEXT]
     if not key:
         return None
-    everything = _load(REVIEW_FILE, {})
+    with _review_lock:
+        return _review_miss(folder, question, key)
+
+
+def _review_miss(folder, question, key):
+    everything = _load_review_all()
     lecture    = everything.setdefault(folder, {})
     item = lecture.get(key) or {
         "key": key, "question": question, "misses": 0, "versions": [],
@@ -295,9 +349,14 @@ def review_right(folder, key, kind):
                       flashcards, Weak Spots)
     Does nothing for questions that are not on the review list.
     """
-    everything = _load(REVIEW_FILE, {})
+    with _review_lock:
+        return _review_right(folder, key, kind)
+
+
+def _review_right(folder, key, kind):
+    everything = _load_review_all()
     lecture    = everything.get(folder, {})
-    item       = lecture.get((key or "").strip())
+    item       = lecture.get(str(key or "").strip()[:MAX_TEXT])
     if not item or item.get("mastered"):
         return item
 
@@ -324,24 +383,29 @@ def review_right(folder, key, kind):
 
 
 def review_set_variant(folder, key, question):
-    everything = _load(REVIEW_FILE, {})
-    item       = everything.get(folder, {}).get((key or "").strip())
-    if not item:
-        return None
-    item["variant"] = question
-    item.setdefault("versions", []).append(question.get("question", ""))
-    _save(REVIEW_FILE, everything)
-    return item
+    question = _clean_question(question)
+    with _review_lock:
+        everything = _load_review_all()
+        item       = everything.get(folder, {}).get(str(key or "").strip()[:MAX_TEXT])
+        if not item:
+            return None
+        item["variant"] = question
+        versions = item.setdefault("versions", [])
+        versions.append(question.get("question", ""))
+        del versions[:-MAX_VERSIONS]
+        _save(REVIEW_FILE, everything)
+        return item
 
 
 def review_due_counts(folders):
     """{folder: number of review items due today or earlier} for these lectures."""
-    everything = _load(REVIEW_FILE, {})
+    with _review_lock:
+        everything = _load_review_all()
     today = _day(_today())
     out = {}
     for f in folders:
         n = sum(1 for it in everything.get(f, {}).values()
-                if not it.get("mastered") and it.get("next_due") and it["next_due"] <= today)
+                if isinstance(it, dict) and not it.get("mastered") and it.get("next_due") and it["next_due"] <= today)
         if n:
             out[f] = n
     return out

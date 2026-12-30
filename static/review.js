@@ -118,7 +118,10 @@
     box.innerHTML = '<div class="nv-missed-label">Review ' + (list.length === 1 ? 'this' : 'these')
       + (due ? ' \u00B7 ' + due + ' due' : '') + '</div><ul></ul>';
     const ul = box.querySelector('ul');
-    list.forEach(entry => {
+    // Due ones first. Show 5 at a time so a long list isn't a wall.
+    const SHOW = 5;
+    list = list.slice().sort((a, b) => isDue(b.item) - isDue(a.item));
+    list.forEach((entry, n) => {
       const it = entry.item, st = statusOf(it);
       const li = document.createElement('li');
       li.className = 'rv-item rv-' + st.cls;
@@ -155,8 +158,20 @@
         btn.hidden = true;
         quiz(area, q, ok => done(it, q, ok, 'variant'));
       });
+      if (n >= SHOW) li.hidden = true;
       ul.appendChild(li);
     });
+    if (list.length > SHOW) {
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'rv-btn rv-more';
+      more.textContent = 'Show ' + (list.length - SHOW) + ' more';
+      more.addEventListener('click', () => {
+        ul.querySelectorAll('li[hidden]').forEach(li => { li.hidden = false; });
+        more.remove();
+      });
+      box.appendChild(more);
+    }
   }
 
   // The topic's own notes, so a new version stays on the same idea
@@ -172,6 +187,15 @@
 
   // One question, answered inline. onDone(correct) runs after "Continue".
   function quiz(area, q, onDone) {
+    // Answer only once, however fast the buttons get clicked
+    const doneOnce = onDone;
+    let answered = false;
+    onDone = ok => {
+      if (answered) return;
+      answered = true;
+      area.querySelectorAll('button').forEach(b => { b.disabled = true; });
+      doneOnce(ok);
+    };
     area.hidden = false;
     const type = q.type === 'mc' && q.choices ? 'mc' : (q.type === 'tf' ? 'tf' : 'open');
     let html = '<div class="rv-q">' + esc(strip(q.question)) + '</div>';

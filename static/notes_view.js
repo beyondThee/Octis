@@ -369,7 +369,8 @@
     }
 
     // Too few headings to be worth a menu: show it as one page
-    if (sections.length < 2) {
+    // opts.plain: no menu or folding (small previews)
+    if (sections.length < 2 || opts.plain) {
       el.innerHTML = '<div class="nv-body nv-intro">' + sectionBodyHtml(blocks) + '</div>';
       return sections.length;
     }
