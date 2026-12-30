@@ -35,8 +35,14 @@ class OutputSaver:
         if folder:
             output_folder = folder
         else:
+            # Two lectures saved in the same minute used to share one folder,
+            # so the second wiped out the first. Give each its own.
             timestamp     = datetime.now().strftime("%Y-%m-%d_%H-%M")
             output_folder = os.path.join(self.base_folder, f"lecture_{timestamp}")
+            n = 2
+            while os.path.exists(output_folder):
+                output_folder = os.path.join(self.base_folder, f"lecture_{timestamp}_{n}")
+                n += 1
         os.makedirs(output_folder, exist_ok=True)
 
         self._write_file(output_folder, "transcript.txt",

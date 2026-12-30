@@ -31,6 +31,7 @@ import tempfile
 import uuid
 import functools
 import store
+import shared_notes
 
 app = Flask(__name__, static_folder='static', static_url_path='/static')
 # Re-read templates when they change on disk. Without this, Jinja caches the
@@ -461,6 +462,10 @@ def get_history_entry(index):
         "flashcards": read_file("flashcards.txt"),
         "summary":    read_file("summary.txt"),
         "transcript": read_file("transcript.txt"),
+        # Sharing: who shared it with me, or the id of my shared copy
+        "shared_by":   entry.get("shared_by", ""),
+        "shared_from": entry.get("shared_from", ""),
+        "share_id":    entry.get("share_id", ""),
     })
 
 
@@ -509,6 +514,7 @@ def generate_saved(index):
 
     # Overwrite the saved files with the freshly generated content
     OutputSaver().save({**results, "transcript": transcript}, transcript, folder=folder)
+    prefetch_practice_test(folder, transcript)
 
     # Update the history entry: new title, mark as generated
     name = results.get("title", "").strip() or entry.get("name", "Lecture")
@@ -555,6 +561,9 @@ def add_textbook():
 
     transcript = read_file("transcript.txt")
     summary    = read_file("summary.txt")   # keep this unchanged
+    if not transcript and entry.get("shared_from"):
+        # Shared copies come without a transcript, so build on the notes
+        transcript = read_file("notes.txt")
 
     if not transcript:
         return jsonify({"error": "Transcript not found"}), 404
@@ -634,6 +643,11 @@ def auth_logout():
     except Exception:
         pass
     return jsonify({"ok": True})
+
+
+# Note sharing routes (/api/share/..., /api/shared/...). See shared_notes.py.
+shared_notes.register(
+    app, state, load_user_history, load_history, save_history, store.load_classes)
 
 
 @app.route("/api/lecture/<int:index>/flashcards", methods=["POST"])
@@ -965,6 +979,72 @@ def send_feedback():
     return jsonify({"ok": True})
 
 
+
+# ── Practice test, made in the background ─────────────────────
+# Once a lecture's notes are on screen, its practice test is made
+# quietly in the background, so the Practice Test tab (and sharing)
+# is ready without the student waiting for it. Notes are never slowed
+# down: this only starts after they've been saved.
+_test_jobs      = {}                 # folder -> threading.Event (set when done)
+_test_by_text   = {}                 # transcript hash -> folder
+_test_jobs_lock = threading.Lock()
+
+
+def _transcript_key(transcript):
+    import hashlib
+    return hashlib.sha1(" ".join((transcript or "").split()).encode("utf-8")).hexdigest()
+
+
+def _write_test(folder, result):
+    path = os.path.join(folder, "practice_test.json")
+    tmp  = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(result, f, indent=2)
+    os.replace(tmp, path)
+
+
+def prefetch_practice_test(folder, transcript):
+    """Start making this lecture's practice test in the background."""
+    transcript = (transcript or "").strip()
+    if not folder or not transcript:
+        return
+    if os.path.exists(os.path.join(folder, "practice_test.json")):
+        return
+    with _test_jobs_lock:
+        _test_by_text[_transcript_key(transcript)] = folder
+        if folder in _test_jobs:
+            return                       # already being made
+        done = threading.Event()
+        _test_jobs[folder] = done
+    jwt = state.get("jwt_token", "")
+
+    def run():
+        try:
+            result = NoteGenerator(jwt_token=jwt).generate_practice_test(transcript)
+            if result.get("questions"):
+                _write_test(folder, result)
+        except Exception as e:
+            # No harm done: the tab makes the test when it's opened instead.
+            print(f"[practice-test] background build failed: {e}", flush=True)
+        finally:
+            done.set()
+            with _test_jobs_lock:
+                _test_jobs.pop(folder, None)
+
+    threading.Thread(target=run, daemon=True).start()
+
+
+def wait_for_background_test(folder, timeout=90):
+    """If the test for this folder is being made right now, wait for it."""
+    with _test_jobs_lock:
+        done = _test_jobs.get(folder)
+    if done:
+        done.wait(timeout)
+
+
+app.config["QN_WAIT_TEST"] = wait_for_background_test
+
+
 @app.route("/api/practice-test", methods=["POST"])
 @counts_as_busy
 def practice_test():
@@ -984,6 +1064,17 @@ def practice_test():
         scoped = load_user_history()
         if 0 <= index < len(scoped):
             folder = scoped[index][1].get("folder", "")
+
+    # A just-recorded lecture may not have an index yet: find its folder
+    # through the background test that was started for its transcript.
+    if not folder and transcript:
+        with _test_jobs_lock:
+            folder = _test_by_text.get(_transcript_key(transcript), "")
+
+    # The background test is still being made? Wait for it rather than
+    # paying for the same test twice.
+    if folder and not data.get("force"):
+        wait_for_background_test(folder)
 
     # Serve the saved test if we already have one
     if folder:
@@ -1104,6 +1195,7 @@ def stop_recording():
             state["results"]    = {**results, "entry": entry}
             state["generating"] = False
             state["status"]     = "Done!"
+            prefetch_practice_test(output_folder, transcript)
 
         except Exception as e:
             state["status"]     = f"Error: {e}"
@@ -1259,6 +1351,7 @@ def _keep_trying(folder, generate, every=120, tries=30):
             return                          # limit or access problem: stop
         transcript = _read_saved_transcript(folder)
         OutputSaver().save(results, transcript, folder=folder)
+        prefetch_practice_test(folder, transcript)
         history = load_history()            # re-read: it may have changed
         idx = next((i for i, e in enumerate(history) if e.get("folder") == folder), None)
         if idx is None:
@@ -1330,6 +1423,7 @@ def _process_upload(path, filename, kind, jwt, email):
 
     OutputSaver().save(results, text, folder=folder)
     results["transcript"] = text
+    prefetch_practice_test(folder, text)
 
     entry = {
         "name":       results.get("title", "").strip() or f"Lecture {datetime.now().strftime('%b %d')}",

@@ -1225,6 +1225,98 @@
     margin-left: 12px;
   }
 
+  /* ── Sharing ──────────────────────────────────────────────── */
+  .list-tabs { display: inline-flex; gap: 4px; background: var(--blue-light); padding: 4px; border-radius: 12px; }
+  .list-tab {
+    border: none; background: transparent; color: var(--text-sub); cursor: pointer;
+    font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 600;
+    padding: 8px 14px; border-radius: 9px;
+  }
+  .list-tab.active { background: var(--card); color: var(--blue); box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+  .share-badge {
+    display: inline-block; min-width: 18px; margin-left: 6px; padding: 1px 6px;
+    border-radius: 10px; background: var(--coral); color: #fff; font-size: 11px;
+  }
+  .share-new, .share-saved, .share-chip {
+    display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 600;
+    padding: 2px 8px; border-radius: 20px; vertical-align: middle;
+  }
+  .share-new   { background: var(--coral); color: #fff; }
+  .share-saved { background: var(--blue-light); color: var(--blue); }
+  .share-chip  { background: var(--blue-light); color: var(--blue); margin-left: 0; }
+  .share-btn {
+    display: inline-flex; align-items: center; gap: 6px; margin: 0 0 18px;
+    padding: 9px 18px; border-radius: 12px; border: 1.5px solid var(--blue);
+    background: transparent; color: var(--blue); cursor: pointer;
+    font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 600;
+  }
+  .share-btn:hover, .share-btn.on { background: var(--blue); color: #fff; }
+  .shared-banner {
+    background: var(--blue-light); color: var(--text); border-radius: 12px;
+    padding: 10px 14px; margin: 0 0 18px; font-size: 14px; line-height: 1.5;
+  }
+  .share-sub   { font-size: 15px; color: var(--text); margin: -8px 0 10px; }
+  .share-note  { font-size: 14px; color: var(--text-sub); line-height: 1.6; margin-bottom: 14px; }
+  .share-row   { display: flex; gap: 8px; }
+  .share-input {
+    flex: 1; font-family: 'DM Sans', sans-serif; font-size: 15px; color: var(--text);
+    background: var(--card); border: 1.5px solid var(--border); border-radius: 12px;
+    padding: 10px 12px; outline: none; resize: vertical;
+  }
+  .share-input:focus { border-color: var(--blue); }
+  .share-primary {
+    background: var(--blue); color: #fff; border: none; border-radius: 12px; cursor: pointer;
+    font-family: 'DM Sans', sans-serif; font-size: 15px; font-weight: 600; padding: 10px 20px;
+  }
+  .share-primary:hover { background: var(--blue-hover); }
+  .share-primary:disabled { opacity: 0.6; cursor: wait; }
+  .share-primary.wide { width: 100%; margin-top: 6px; }
+  .share-linkbox { display: flex; gap: 18px; align-items: flex-start; padding: 16px;
+                   border: 1px solid var(--border, #E6E6EC); border-radius: 14px; margin-bottom: 6px; }
+  .share-qr      { flex: 0 0 156px; width: 156px; height: 156px; background: #fff;
+                   border-radius: 10px; padding: 4px; }
+  .share-qr svg  { width: 100%; height: 100%; display: block; }
+  .share-qr-empty { display: flex; align-items: center; justify-content: center;
+                    color: var(--muted); background: var(--blue-light); }
+  .share-linkside { flex: 1; min-width: 0; }
+  .share-spinner { width: 34px; height: 34px; border-radius: 50%; border: 3px solid var(--border);
+                   border-top-color: var(--blue); animation: shareSpin 0.9s linear infinite; }
+  @keyframes shareSpin { to { transform: rotate(360deg); } }
+  .share-linktitle { font-size: 16px; font-weight: 700; color: var(--text); margin-bottom: 4px; }
+  .share-linktext  { font-size: 13px; color: var(--text-sub); line-height: 1.55; margin: 8px 0 4px; }
+  .share-url { font-size: 13px; color: var(--blue); background: var(--blue-light); border-radius: 8px;
+               padding: 7px 10px; margin-bottom: 8px; white-space: nowrap; overflow: hidden;
+               text-overflow: ellipsis; user-select: all; }
+  .share-primary.done { background: var(--teal); }
+  .share-or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px;
+              text-transform: uppercase; letter-spacing: 0.06em; margin: 16px 0 12px; }
+  .share-or::before, .share-or::after { content: ""; flex: 1; height: 1px; background: var(--border, #E6E6EC); }
+  .share-hint  { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .share-msg   { font-size: 14px; color: var(--coral); margin-top: 10px; min-height: 1em; }
+  .share-msg.ok { color: var(--teal); }
+  .share-empty { font-size: 14px; color: var(--muted); padding: 8px 0; }
+  .share-person {
+    display: flex; align-items: center; gap: 10px; padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .share-person:last-child { border-bottom: none; }
+  .share-person-info { flex: 1; min-width: 0; }
+  .share-email  { font-size: 14px; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+  .share-status { font-size: 12px; color: var(--muted); }
+  .share-link-btn {
+    background: none; border: none; color: var(--blue); cursor: pointer; padding: 4px 6px;
+    font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 600;
+  }
+  .share-link-btn.danger { color: var(--coral); }
+  .share-preview {
+    white-space: pre-wrap; font-size: 14px; line-height: 1.6; color: var(--text);
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 12px 14px; max-height: 38vh; overflow-y: auto;
+  }
+  .share-footer { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 14px; }
+  .share-reason { display: block; font-size: 14px; color: var(--text); padding: 6px 0; cursor: pointer; }
+  #shareOverlay .settings-sheet { max-width: 560px; }
+
   /* ── Results screen ───────────────────────────────────────── */
   #results-screen {
     display: none;
@@ -1353,6 +1445,10 @@
   #tab-weakspot {
     max-height: none;
     overflow: visible;
+    /* .tab-content keeps line breaks (pre-wrap). Here that turned every
+       newline in the test's HTML into a blank line: a big gap above
+       the questions. */
+    white-space: normal;
   }
 
   /* Flashcards sits above the Study button, so it stays shorter than
@@ -1486,7 +1582,7 @@
   <div class="nav-logo">
     <img src="/static/icon.png" style="width:32px;height:32px;border-radius:10px;object-fit:cover;" alt="Octis"/>
   </div>
-  <span class="nav-title">Quick Notes <span id="versionLabel" style="font-size:11px;font-weight:400;color:var(--muted);vertical-align:middle;transition:opacity 0.3s;">v1.3.8</span></span>
+  <span class="nav-title">Quick Notes <span id="versionLabel" style="font-size:11px;font-weight:400;color:var(--muted);vertical-align:middle;transition:opacity 0.3s;">v1.3.9</span></span>
 
   <!-- Signed-in account + logout -->
   <span id="accountEmail" style="display:none;"></span>
@@ -1712,7 +1808,13 @@
     <!-- History -->
     <div class="history-section" id="historySection">
       <div style="display:flex;align-items:center;margin-bottom:10px;">
-        <div class="history-label" style="flex:1;margin-bottom:0;">RECORDED CLASSES</div>
+        <div style="flex:1;">
+          <div class="list-tabs" role="tablist">
+            <button class="list-tab active" id="listTabMine" onclick="qnShowList('mine')">My lectures</button>
+            <button class="list-tab" id="listTabShared" onclick="qnShowList('shared')">Shared with me<span
+              class="share-badge" id="sharedBadge" style="display:none;"></span></button>
+          </div>
+        </div>
         <button onclick="openCram()" title="Study several lectures at once"
           style="padding:12px 34px;background:var(--blue);color:#fff;border:none;border-radius:13px;
                  font-family:'DM Sans',sans-serif;font-size:16px;font-weight:600;cursor:pointer;
@@ -1723,6 +1825,7 @@
         </button>
       </div>
       <div id="historyList"></div>
+      <div id="sharedList" style="display:none;"></div>
     </div>
 
   </div>
@@ -1730,6 +1833,11 @@
   <!-- Settings sits at body level deliberately. It used to live inside
        #home-screen, which showResults() hides - so this fixed overlay
        could never render during a test, flashcards or cram. -->
+  <!-- Note sharing: Share card, shared lecture card, Report (see static/sharing.js) -->
+  <div class="settings-overlay" id="shareOverlay" onclick="qnCloseShare(event)">
+    <div class="settings-sheet" id="shareSheet" onclick="event.stopPropagation()"></div>
+  </div>
+
   <div class="settings-overlay" id="settingsOverlay" onclick="closeSettings(event)">
   <div class="settings-sheet" onclick="event.stopPropagation()">
     <div class="settings-head">
@@ -1787,6 +1895,8 @@
     </div>
     <input class="title-input" id="titleInput" type="text" onblur="saveTitle()" onkeydown="if(event.key==='Enter') saveTitle()"/>
     <div class="results-meta" id="resultsMeta"></div>
+    <button class="share-btn" id="shareBtn" onclick="qnOpenShare()" style="display:none;">Share with classmates</button>
+    <div class="shared-banner" id="sharedBanner" style="display:none;"></div>
 
     <div class="tabs">
       <button class="tab-btn active" onclick="switchTab('notes', this)">Notes</button>
@@ -3070,8 +3180,8 @@
       return `
         <div class="history-card" onclick="openHistory(${realIndex})">
           <div class="history-info">
-            <div class="history-name">${e.name}</div>
-            <div class="history-meta">${e.date} &nbsp;·&nbsp; ${e.duration} &nbsp; ${chip}</div>
+            <div class="history-name">${e.name}${e.share_id ? ' <span class="share-saved">SHARED</span>' : ''}</div>
+            <div class="history-meta">${e.shared_by ? 'From ' + escapeHtml(e.shared_by) : e.date + ' &nbsp;·&nbsp; ' + e.duration} &nbsp; ${chip}</div>
           </div>
           <span class="history-arrow">›</span>
         </div>`;
@@ -3659,6 +3769,7 @@
     document.querySelectorAll('.tab-btn').forEach((b,i) => b.classList.toggle('active', i===0));
     document.querySelectorAll('.tab-content').forEach((c,i) => c.classList.toggle('active', i===0));
     document.getElementById('studyBtn').style.display = 'none';
+    if (typeof qnShareAfterShow === 'function') qnShareAfterShow(results);
   }
 
   // ── Tab switching ────────────────────────────────────────────
@@ -4139,5 +4250,7 @@
   };
 </script>
 <script src="/static/practice.js"></script>
+<script src="/static/qrcode.js"></script>
+<script src="/static/sharing.js"></script>
 </body>
 </html>
