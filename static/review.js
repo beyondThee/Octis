@@ -214,19 +214,57 @@
         finish(ok, (ok ? '' : 'Answer: ' + (q.correct_answer ? 'True' : 'False') + '. ') + (q.explanation || ''));
       }));
     } else {
-      // Written: compare with the model answer and say honestly how it went
-      area.querySelector('.rv-check').addEventListener('click', () => {
-        const check = area.querySelector('.rv-check');
-        check.hidden = true;
-        area.querySelector('.rv-input').readOnly = true;
+      // Written: the same AI grader as the Practice Test gives a score and
+      // real feedback. If grading fails (offline, limit), fall back to an
+      // honest self-check against the model answer.
+      const input = area.querySelector('.rv-input');
+      const check = area.querySelector('.rv-check');
+      const selfCheck = note => {
         fb.hidden = false;
         fb.className = 'rv-feedback';
-        fb.innerHTML = '<div class="nv-missed-a"><span>Answer:</span> ' + esc(strip(answerOf(q))) + '</div>'
+        fb.innerHTML = (note ? '<div class="rv-note">' + esc(note) + '</div>' : '')
+          + '<div class="nv-missed-a"><span>Answer:</span> ' + esc(strip(answerOf(q))) + '</div>'
           + '<div class="rv-self">Did you get it?'
           + '<button type="button" class="rv-btn rv-yes">Yes, I got it</button>'
           + '<button type="button" class="rv-btn rv-no">No, I missed it</button></div>';
         fb.querySelector('.rv-yes').addEventListener('click', () => onDone(true));
         fb.querySelector('.rv-no').addEventListener('click', () => onDone(false));
+      };
+      check.addEventListener('click', async () => {
+        const answer = input.value.trim();
+        if (!answer) { input.focus(); return; }
+        check.disabled = true;
+        check.textContent = 'Grading...';
+        input.readOnly = true;
+        let data = null;
+        try {
+          const grade = (typeof gradeAnswer === 'function')
+            ? gradeAnswer({ question: q.question, model_answer: answerOf(q) }, answer)
+            : fetch('/api/rate-answer', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ question: q.question, answer, model_answer: answerOf(q) }) }).then(r => r.json());
+          data = await grade;
+        } catch (e) { data = null; }
+        check.hidden = true;
+        if (!data || typeof data.score !== 'number') {
+          const why = data && data.reason === 'limit' ? "You've used this month's graded answers, so check it yourself."
+            : "Couldn't reach the grader, so check it yourself.";
+          selfCheck(why);
+          return;
+        }
+        const green = typeof QN_GREEN === 'number' ? QN_GREEN : 7;
+        const amber = typeof QN_AMBER === 'number' ? QN_AMBER : 4;
+        const ok = data.score >= green;
+        const label = ok ? 'Right!' : data.score >= amber ? 'Almost.' : 'Not quite.';
+        fb.hidden = false;
+        fb.className = 'rv-feedback ' + (ok ? 'is-right' : data.score >= amber ? 'is-partial' : 'is-wrong');
+        fb.innerHTML = '<div class="rv-grade"><b>' + label + '</b> <span class="rv-score">' + data.score + ' / 10</span></div>'
+          + (data.feedback ? '<div class="rv-fb-text">' + esc(data.feedback) + '</div>' : '')
+          + '<div class="nv-missed-a"><span>Model answer:</span> ' + esc(strip(answerOf(q))) + '</div>'
+          + (ok ? '' : '<div class="rv-note">You need ' + green + ' or more for it to count. It comes back so you can try again.</div>')
+          + '<div><button type="button" class="rv-btn rv-continue">Continue</button></div>';
+        fb.querySelector('.rv-continue').addEventListener('click', () => onDone(ok));
+        if (typeof sndCorrect === 'function' && ok) try { sndCorrect(); } catch (e) {}
+        if (typeof sndWrong === 'function' && !ok) try { sndWrong(); } catch (e) {}
       });
     }
   }
