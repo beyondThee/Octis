@@ -133,11 +133,15 @@ class NoteGenerator:
         return response.json()
 
     def _post(self, path, payload, timeout):
+        return self._call("POST", path, payload, timeout)
+
+    def _call(self, method, path, payload=None, timeout=30):
         """Every server call goes through here so a dropped connection
         becomes a clean reason code, instead of a raw urllib3 dump landing
         in front of the student."""
         try:
-            response = requests.post(
+            response = requests.request(
+                method,
                 f"{SERVER_URL}{path}",
                 headers=get_server_headers(self.jwt_token),
                 json=payload,
@@ -181,3 +185,37 @@ class NoteGenerator:
     def generate_with_textbook(self, transcript, textbook_text):
         return self._post("/textbook",
                           {"transcript": transcript, "textbook": textbook_text}, 120)
+
+    # ── Note sharing (no AI, so none of this counts toward limits) ──
+    def share(self, note, emails, note_id=None, role="view"):
+        return self._post("/share", {"note": note, "emails": emails,
+                                     "note_id": note_id, "role": role}, 30)
+
+    def share_members(self, note_id):
+        return self._call("GET", f"/share/{note_id}/members")
+
+    def share_remove(self, note_id, email=None):
+        return self._post(f"/share/{note_id}/remove", {"email": email} if email else {}, 30)
+
+    def share_stop(self, note_id):
+        return self._call("DELETE", f"/share/{note_id}")
+
+    def share_link(self, note_id):
+        """The Copy link / QR code link for a shared note (made if needed)."""
+        return self._post(f"/share/{note_id}/link", {}, 30)
+
+    def share_link_stop(self, note_id):
+        return self._call("DELETE", f"/share/{note_id}/link")
+
+    def shared_with_me(self):
+        return self._call("GET", "/share/with-me")
+
+    def share_open(self, note_id):
+        return self._call("GET", f"/share/{note_id}")
+
+    def share_block(self, note_id):
+        return self._post(f"/share/{note_id}/block", {}, 30)
+
+    def share_report(self, note_id, reason, details=""):
+        return self._post(f"/share/{note_id}/report",
+                          {"reason": reason, "details": details}, 30)
