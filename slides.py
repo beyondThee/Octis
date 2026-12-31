@@ -86,12 +86,16 @@ def _near(a, b, gap):
                 a[1] > b[1] + b[3] + gap or b[1] > a[1] + a[3] + gap)
 
 
-def _labels_near_pictures(texts, pictures, gap=0.08):
-    """Text boxes that are short and sit on or next to a picture."""
+def _labels_near_pictures(texts, pictures, gap=0.08, title=""):
+    """Text boxes that are short and sit on or next to a picture.
+    The slide's own title is never a label, even when it sits right above the picture."""
     out = []
+    title_key = " ".join((title or "").split()).lower()
     for t, box in texts:
         label = _clean_label(t)
         if not _is_label(label):
+            continue
+        if title_key and " ".join(label.split()).lower() == title_key:
             continue
         if any(_near(box, p, gap) for p in pictures):
             out.append({"text": label, "x": round(box[0], 4), "y": round(box[1], 4),
@@ -140,11 +144,12 @@ def _pdf_slides(path, out_dir, progress):
             if w * h > 0.02:               # ignore logos and tiny icons
                 pictures.append((l / pw, (ph - t) / ph, w, h))
         lines = [" ".join(x.split()) for x in text.splitlines() if x.strip()]
+        ptitle = lines[0][:120] if lines else ""
         slides.append({
             "n": i + 1, "image": name,
-            "title": lines[0][:120] if lines else "",
+            "title": ptitle,
             "text": "\n".join(lines), "notes": "",
-            "labels": _labels_near_pictures(texts, pictures) if pictures else [],
+            "labels": _labels_near_pictures(texts, pictures, title=ptitle) if pictures else [],
         })
         tp.close()
         page.close()
@@ -210,7 +215,9 @@ def _text_extent(shp, text, box, sw, sh):
         tw = max(len(l) for l in lines) * pt * 0.5 * 12700 + 2 * 91440    # + margins
         th = len(lines) * pt * 1.25 * 12700 + 2 * 45720
         x, y, w, h = box
-        if w > 0 and tw / sw > w:             # long text wraps onto more lines
+        # Long text wraps onto more lines. The width guess runs a little
+        # high, so only count a wrap when it is clearly too wide.
+        if w > 0 and tw / sw > w * 1.15:
             th *= -(-(tw / sw) // w)
         # Height: the text's own height (it can spill below a short box)
         W, H = min(w, tw / sw), min(th / sh, max(h, 1 - y))
@@ -276,10 +283,11 @@ def _pptx_read(path):
                 notes = slide.notes_slide.notes_text_frame.text.strip()
         except Exception:
             pass
+        stitle = title or (" ".join(lines[0].split())[:120] if lines else "")
         slides.append({
-            "n": n, "title": title or (" ".join(lines[0].split())[:120] if lines else ""),
+            "n": n, "title": stitle,
             "text": "\n".join(lines), "notes": notes,
-            "labels": _labels_near_pictures(texts, pictures) if pictures else [],
+            "labels": _labels_near_pictures(texts, pictures, title=stitle) if pictures else [],
             "_items": items,
         })
     return slides, sw / sh
@@ -419,13 +427,49 @@ def _draw_slide(s, ratio, out_path):
                 shp, is_title = data
                 text = shp.text_frame.text.strip()
             size = 54 if is_title else (30 if len(text) < 60 else 24)
-            font = _font(size, bold=is_title)
-            lines = _wrap(d, text, font, max(BW, 60))
+            bold, align = is_title, None
+            if kind == "text":
+                # Use the slide's own font size, boldness and alignment when it has them
+                try:
+                    pt = None
+                    for para in shp.text_frame.paragraphs:
+                        align = align or para.alignment
+                        for run in para.runs:
+                            if run.font.size:
+                                pt = max(pt or 0, run.font.size.pt)
+                            if run.font.bold:
+                                bold = True
+                    if pt:
+                        size = max(10, int(pt * 12700 / s["_size"][0] * W))
+                except Exception:
+                    pass
+            font = _font(size, bold=bold)
+            # A short label that PowerPoint fits on one line: shrink it to fit,
+            # since our font runs wider than PowerPoint's (wrapping would move it
+            # out from under its cover)
+            if kind == "text" and "\n" not in text and len(text) <= 48:
+                try:
+                    while size > 10 and d.textlength(text, font=font) > BW - 12:
+                        size = int(size * 0.92)
+                        font = _font(size, bold=bold)
+                except Exception:
+                    pass
+            lines = _wrap(d, text, font, max(BW - 12, 60))
             ty = Y + 4
             for line in lines:
                 if ty > H - size:
                     break
-                d.text((X + 6, ty), line, fill="#1F1F2E", font=font)
+                lx = X + 6
+                try:
+                    from pptx.enum.text import PP_ALIGN
+                    lw = d.textlength(line, font=font)
+                    if align == PP_ALIGN.RIGHT:
+                        lx = X + BW - 6 - lw
+                    elif align == PP_ALIGN.CENTER:
+                        lx = X + (BW - lw) / 2
+                except Exception:
+                    pass
+                d.text((lx, ty), line, fill="#1F1F2E", font=font)
                 ty += int(size * 1.3)
     img.save(out_path, compress_level=4)
 
