@@ -370,6 +370,8 @@ function startPracticeTest() {
     practiceQuestions = practiceQuestions.filter(function (q) {
       return !avoid.some(function (a) { return qnSameQuestion(q.question, a); });
     });
+    // "Which part is highlighted?" questions from the diagram cards (no AI)
+    if (window.qnDiagrams) practiceQuestions = qnDiagrams.mixIntoTest(practiceQuestions);
     practiceAnswers      = {};
     currentQuestionIndex = 0;
     testCompleted        = false;
@@ -381,6 +383,14 @@ function startPracticeTest() {
     document.getElementById("testNotStarted").style.display = "block";
     qnTestError("", err.message);
   });
+}
+
+// A diagram question shows its picture under the question
+function qnAddDiagram(wrap, q) {
+  if (!q.diagram || !window.qnDiagrams) return;
+  var fig = qnDiagrams.figure(q.diagram);
+  var qEl = wrap.children[1];
+  if (qEl) qEl.after(fig); else wrap.prepend(fig);
 }
 
 // ── Show Question ──────────────────────────────────────────────
@@ -430,6 +440,7 @@ function showQuestion(idx) {
   }
 
   wrap.innerHTML = html;
+  qnAddDiagram(wrap, q);
   earlyArm = null;
   if (q.type !== "mc" && q.type !== "tf") {
     armEarlyGrade("openEndedAnswer", "qnSubmitBtn", function () { return q; });
@@ -474,7 +485,7 @@ function answerMC(idx, choiceIdx) {
   var correct   = choiceIdx === q.correct_index;
 
   practiceAnswers[idx] = { t: Date.now(), correct: correct, confident: confident, type: "mc" };
-  if (window.qnReviewRecord) qnReviewRecord(q, correct);   // spaced review list
+  if (window.qnReviewRecord && !q.diagram) qnReviewRecord(q, correct);   // spaced review list
   if (correct) sndCorrect(); else sndWrong();
 
   var btns = document.querySelectorAll("[id^='mc-']");
@@ -517,7 +528,7 @@ function answerTF(idx, answer) {
   var correct   = answer === q.correct_answer;
 
   practiceAnswers[idx] = { t: Date.now(), correct: correct, confident: confident, type: "tf" };
-  if (window.qnReviewRecord) qnReviewRecord(q, correct);   // spaced review list
+  if (window.qnReviewRecord && !q.diagram) qnReviewRecord(q, correct);   // spaced review list
   if (correct) sndCorrect(); else sndWrong();
 
   var wrap    = document.getElementById("testQuestions");
@@ -561,7 +572,7 @@ function submitOpenEnded(idx) {
     }
     var correct = data.score >= QN_PASS;
     practiceAnswers[idx] = { t: Date.now(), correct: correct, confident: confident, type: "open", score: data.score };
-    if (window.qnReviewRecord) qnReviewRecord(q, correct);   // spaced review list
+    if (window.qnReviewRecord && !q.diagram) qnReviewRecord(q, correct);   // spaced review list
     if (correct) sndCorrect(); else sndWrong();
 
     if (btn && btn.parentNode) btn.parentNode.removeChild(btn);
@@ -767,6 +778,7 @@ function showWeakSpotQuestion() {
   }
 
   wrap.innerHTML = html;
+  qnAddDiagram(wrap, q);
   earlyArm = null;
   if (q.type !== "mc" && q.type !== "tf") {
     armEarlyGrade("weakOpenAnswer", "qnWeakSubmitBtn", function () { return q; });
@@ -781,7 +793,7 @@ function answerWeakMC(choiceIdx) {
   var confident = isConfident(questionStartTime, q.question, q.choices);
   var correct   = choiceIdx === q.correct_index;
   weakSpotAnswers[weakSpotIndex] = { t: Date.now(), correct: correct, confident: confident, type: "mc" };
-  if (window.qnReviewRecord) qnReviewRecord(q, correct);   // spaced review list
+  if (window.qnReviewRecord && !q.diagram) qnReviewRecord(q, correct);   // spaced review list
   if (correct && confident) sndCorrect(); else sndWrong();
 
   var btns = document.querySelectorAll("[id^='wmc-']");
@@ -820,7 +832,7 @@ function answerWeakTF(answer) {
   var confident = isConfident(questionStartTime, q.question, ["True", "False"]);
   var correct   = answer === q.correct_answer;
   weakSpotAnswers[weakSpotIndex] = { t: Date.now(), correct: correct, confident: confident, type: "tf" };
-  if (window.qnReviewRecord) qnReviewRecord(q, correct);   // spaced review list
+  if (window.qnReviewRecord && !q.diagram) qnReviewRecord(q, correct);   // spaced review list
   if (correct && confident) sndCorrect(); else sndWrong();
 
   var wrap    = document.getElementById("weakspotContent");
@@ -862,7 +874,7 @@ function submitWeakOpen() {
     }
     var correct = data.score >= QN_PASS;
     weakSpotAnswers[weakSpotIndex] = { t: Date.now(), correct: correct, confident: confident, type: "open", score: data.score };
-    if (window.qnReviewRecord) qnReviewRecord(q, correct);   // spaced review list
+    if (window.qnReviewRecord && !q.diagram) qnReviewRecord(q, correct);   // spaced review list
     if (correct && confident) sndCorrect(); else sndWrong();
 
     if (btn && btn.parentNode) btn.parentNode.removeChild(btn);

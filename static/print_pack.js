@@ -138,7 +138,11 @@
       + rows + '</tbody></table></div>';
   }
 
-  function questionsFor(d) { return d.test.length ? d.test : d.notesQs; }
+  // Diagram questions need the screen (their picture), so not on paper
+  function questionsFor(d) {
+    const t = d.test.filter(q => !q.diagram);
+    return t.length ? t : d.notesQs;
+  }
 
   function testPart(d) {
     const qs = questionsFor(d);

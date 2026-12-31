@@ -33,6 +33,8 @@ import functools
 import store
 import shared_notes
 import notes_edit
+import slides
+import diagrams
 
 app = Flask(__name__, static_folder='static', static_url_path='/static')
 # Re-read templates when they change on disk. Without this, Jinja caches the
@@ -468,6 +470,7 @@ def get_history_entry(index):
         "shared_by":   entry.get("shared_by", ""),
         "shared_from": entry.get("shared_from", ""),
         "share_id":    entry.get("share_id", ""),
+        "slides":      bool(entry.get("slides")),
     })
 
 
@@ -761,6 +764,8 @@ def _json_body():
 
 # Editing notes + pictures in notes (/api/notes/...). See notes_edit.py.
 notes_edit.register(app, _my_folder)
+# Slides tab + label-the-diagram cards. See slides.py and diagrams.py.
+diagrams.register(app, _my_folder)
 
 
 @app.route("/api/review", methods=["GET"])
@@ -1533,6 +1538,20 @@ def _process_upload(path, filename, kind, jwt, email):
     else:
         text      = file_import.extract_text(path, filename)
         doc_kind  = file_import.doc_label(filename)
+        # Slides tab: keep every slide as a picture, plus diagram cards from
+        # labelled diagrams. Free and on this PC; never stops the notes.
+        if os.path.splitext(filename)[1].lower() in (".pptx", ".pdf"):
+            def slide_progress(done, total):
+                if total:
+                    state["status"] = f"Saving your slides: {done} of {total}..."
+            state["status"] = "Saving your slides..."
+            try:
+                os.makedirs(folder, exist_ok=True)
+                if slides.extract(path, filename, folder, slide_progress):
+                    extra["slides"] = True
+                    diagrams.auto_from_slides(folder)
+            except Exception as e:
+                print(f"[slides] skipped: {e}")
         pages     = max(1, -(-len(text) // 3000))       # same count as the server
         duration  = f"{pages} page" + ("s" if pages != 1 else "")
         extra["doc_kind"] = doc_kind
@@ -1546,6 +1565,8 @@ def _process_upload(path, filename, kind, jwt, email):
         reason = getattr(gen_err, "reason", "")
         if kind == "document" and reason == "limit":
             # Too many pages, or out of pages this month. Nothing to keep.
+            import shutil
+            shutil.rmtree(folder, ignore_errors=True)    # slides saved above
             state["status"]     = f"Error: {gen_err}"
             state["generating"] = False
             return

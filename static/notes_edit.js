@@ -274,7 +274,9 @@
         row.dataset.kind = 'img';
         row.dataset.name = r.name || '';
         row.dataset.alt = r.alt || 'picture';
-        row.innerHTML = '<div class="ne-pic"><img alt=""><span class="ne-pic-wait">Adding picture\u2026</span></div>' + del;
+        row.innerHTML = '<div class="ne-pic"><img alt=""><span class="ne-pic-wait">Adding picture\u2026</span></div>'
+          + '<div class="ne-move"><button type="button" class="ne-up" title="Move picture up" tabindex="-1">\u2191</button>'
+          + '<button type="button" class="ne-down" title="Move picture down" tabindex="-1">\u2193</button></div>' + del;
         const img = row.querySelector('img');
         if (r.name) { img.src = window.qnNotesImageUrl(r.name, folder); row.classList.remove('is-pending'); }
         else row.classList.add('is-pending');
@@ -405,6 +407,15 @@
     rowsEl.addEventListener('click', e => {
       const del = e.target.closest('.ne-del');
       if (del) { removeRow(del.closest('.ne-row'), true); return; }
+      const up = e.target.closest('.ne-up'), down = e.target.closest('.ne-down');
+      if (up || down) {
+        const row = (up || down).closest('.ne-row');
+        if (up && row.previousElementSibling) row.previousElementSibling.before(row);
+        if (down && row.nextElementSibling) row.nextElementSibling.after(row);
+        row.focus();
+        row.scrollIntoView({ block: 'nearest' });
+        return;
+      }
       const row = e.target.closest('.ne-row');
       if (row && textOf(row) && !e.target.closest('.ne-text')) placeCaret(textOf(row), true);
     });
@@ -655,7 +666,14 @@
     }
 
     el.classList.add('is-editing');
-    current = { isDirty, close, save, serialize, el,
+    // A picture that is already saved (e.g. a slide): add it at the end
+    function addImage(name) {
+      const row = insertAfter(makeRow({ kind: 'img', name, alt: 'slide' }), rowsEl.lastElementChild);
+      if (!row.nextElementSibling) addLine(row, 'p');
+      row.focus();
+      row.scrollIntoView({ block: 'center' });
+    }
+    current = { isDirty, close, save, serialize, el, addImage,
                 addPictures: files => addPictures(files, rowsEl.lastElementChild) };
     // Start typing at the top
     const first = rowsEl.querySelector('.ne-text');
@@ -668,6 +686,7 @@
     isOpen: () => !!current,
     isDirty: () => !!(current && current.isDirty()),
     addPictures: files => current && current.addPictures(files),
+    addImage: name => current && current.addImage(name),
     close: () => { if (current) current.close(); },
     // for tests
     _toRows: toRows,
