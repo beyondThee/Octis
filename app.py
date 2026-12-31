@@ -456,6 +456,10 @@ def get_history_entry(index):
                 return "\n".join(lines[2:]).strip()
         return "File not found."
 
+    # A slide lecture made before slide pictures went into the notes: add them once
+    if entry.get("slides") and entry.get("status", "generated") == "generated" and folder:
+        _slides_into_notes(folder, only_once=True)
+
     return jsonify({
         "name":       entry.get("name", "Lecture"),
         "date":       entry.get("date", ""),
@@ -1149,14 +1153,27 @@ def notes_questions(folder):
     return [q for q in out if q][:30]
 
 
-def _slides_into_notes(folder, results=None):
-    """A PowerPoint/PDF lecture: put every slide picture into the fresh notes."""
+_slides_notes_lock = threading.Lock()
+
+
+def _slides_into_notes(folder, results=None, only_once=False):
+    """
+    A PowerPoint/PDF lecture: put every slide picture into the fresh notes.
+    only_once: for a lecture opened later; skipped when it was done before,
+    and the student's own edits stay theirs.
+    """
     try:
-        deck = slides.load(folder)
-        if deck:
-            new = notes_edit.add_slides_to_notes(folder, deck, notes_edit.read_body(folder, "notes.txt"))
-            if results is not None:
-                results["notes"] = new
+        with _slides_notes_lock:
+            if only_once and (slides.info(folder).get("in_notes")
+                              or not os.path.exists(os.path.join(folder, "notes.txt"))):
+                return
+            deck = slides.load(folder)
+            slides.mark_in_notes(folder)
+            if deck:
+                new = notes_edit.add_slides_to_notes(
+                    folder, deck, notes_edit.read_body(folder, "notes.txt"), fresh=not only_once)
+                if results is not None:
+                    results["notes"] = new
     except Exception as e:
         print(f"[slides] could not add slide pictures to the notes: {e}")
 

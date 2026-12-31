@@ -35,6 +35,7 @@ from datetime import datetime
 
 from flask import jsonify, request, send_file
 
+import notes_edit
 import slides
 
 SRC_RE = re.compile(r"^(slides/\d{3}\.png|images/[a-f0-9]{32}\.(?:png|jpg|gif|webp))$")
@@ -246,8 +247,8 @@ def _f(v):
         return 0.0
 
 
+_place_lock = threading.Lock()
 _CTRL_RE = re.compile(r"[\x00-\x1f\x7f]")
-MAX_OCR_BYTES = 15 * 1024 * 1024
 
 
 def text_from_ocr(data):
@@ -464,46 +465,35 @@ def register(app, my_folder):
                                      "Drag boxes over them instead.", "reason": "no_ocr"}), 422
         return jsonify({"boxes": boxes, "from": "ocr"})
 
-    @app.route("/api/ocr-text", methods=["POST"])
-    def ocr_text():
+    @app.route("/api/notes/place-image", methods=["POST"])
+    def notes_place_image():
         """
-        A picture pasted into the textbook box: Windows reads its words on
-        this PC and only the text goes on (the picture is never sent).
+        A picture pasted into the textbook box (already saved by
+        /api/notes/image): put it in the notes where it fits. Windows reads
+        its words on this PC only to choose the section; the words are not
+        kept and nothing is sent anywhere.
         """
-        f = request.files.get("file")
-        if not f:
-            return jsonify({"error": "No picture"}), 400
-        data = f.read(MAX_OCR_BYTES + 1)
-        if not data:
-            return jsonify({"error": "The picture is empty."}), 400
-        if len(data) > MAX_OCR_BYTES:
-            return jsonify({"error": "That picture is too big (15 MB max)."}), 413
-        tmp_dir = tempfile.mkdtemp(prefix="qn-ocrt-")
+        data = body()
+        folder = my_folder(data.get("folder"))
+        name = data.get("name")
+        if not folder or not isinstance(name, str) or not notes_edit.IMAGE_NAME_RE.match(name):
+            return jsonify({"error": "Picture not found"}), 404
+        path = os.path.join(folder, "images", name)
+        if not os.path.isfile(path):
+            return jsonify({"error": "Picture not found"}), 404
+        words = ""
         try:
-            path = os.path.join(tmp_dir, "in")
-            with open(path, "wb") as out:
-                out.write(data)
-            try:
-                from PIL import Image
-                with Image.open(path) as im:
-                    im.verify()
-            except Exception:
-                return jsonify({"error": "That file isn't a picture Quick Notes can read."}), 400
-            try:
-                text = text_from_ocr(_run_ocr(path))
-            except OcrUnavailable as e:
-                return jsonify({"error": str(e).replace("Drag boxes over the labels instead.", "")
-                                .replace("You can still drag boxes over the labels yourself.", "")
-                                .strip() or "Couldn't read this picture.", "reason": "no_ocr"}), 422
-            except Exception:
-                return jsonify({"error": "Couldn't read the words in this picture.", "reason": "no_ocr"}), 422
-            if not text.strip():
-                return jsonify({"error": "No words found in this picture. Try a sharper or bigger copy."}), 422
-            return jsonify({"text": text})
-        finally:
-            try:
-                for n in os.listdir(tmp_dir):
-                    os.remove(os.path.join(tmp_dir, n))
-                os.rmdir(tmp_dir)
-            except OSError:
-                pass
+            words = text_from_ocr(_run_ocr(path))
+        except Exception:
+            words = ""                       # no OCR: it goes at the end
+        with _place_lock:
+            notes = notes_edit.read_body(folder, "notes.txt")
+            if f"(images/{name})" in notes:
+                return jsonify({"error": "That picture is already in your notes."}), 409
+            if not os.path.exists(os.path.join(folder, "notes_ai.txt")):
+                notes_edit._write(os.path.join(folder, "notes_ai.txt"), notes_edit.HEADER_NOTES + notes)
+            new, heading = notes_edit.place_picture(notes, name, words)
+            if len(new) > notes_edit.MAX_NOTES_CHARS:
+                return jsonify({"error": "Your notes are too long to add more."}), 413
+            notes_edit.write_notes(folder, new)
+        return jsonify({"ok": True, "notes": new, "heading": heading})

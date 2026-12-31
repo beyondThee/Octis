@@ -295,26 +295,21 @@
 
   // ── Home screen: "Due today" card ────────────────────────────
   async function renderDueCard() {
-    const hist = document.getElementById('historySection');
-    if (!hist) return;
-    let card = document.getElementById('reviewDueCard');
+    const slot = document.getElementById('reviewDueSlot');
+    if (!slot) return;
+    const old = document.getElementById('reviewDueCard');      // older layout
+    if (old) old.remove();
     let data;
     try { data = await (await fetch('/api/review/due')).json(); } catch (e) { return; }
-    if (!data || !data.total) { if (card) card.remove(); return; }
-    if (!card) {
-      card = document.createElement('div');
-      card.id = 'reviewDueCard';
-      hist.parentNode.insertBefore(card, hist);
-    }
-    card.innerHTML =
-      '<div class="rd-head"><span class="rd-title">' + data.total + ' question' + (data.total === 1 ? '' : 's')
-      + ' to review today</span><span class="rd-sub">A few minutes now keeps them in long-term memory.</span></div>'
-      + '<div class="rd-list">' + data.lectures.map(l =>
-          '<button type="button" class="rd-lec" data-i="' + l.index + '">' + esc(l.name)
-          + ' <span>' + l.due + '</span></button>').join('') + '</div>';
-    card.querySelectorAll('.rd-lec').forEach(b => b.addEventListener('click', async () => {
+    if (!data || !data.total || !(data.lectures || []).length) { slot.innerHTML = ''; return; }
+    const one = data.lectures.length === 1;
+    slot.innerHTML =
+        '<button type="button" class="rd-pill" title="A few minutes now keeps these in long-term memory">'
+      + '\uD83D\uDCDA ' + (one ? '' : 'Review today ') + '<span class="rd-n">' + data.total + '</span>'
+      + (one ? '<span class="rd-name">' + esc(data.lectures[0].name) + '</span>' : ' \u25BE') + '</button>';
+    const open = async i => {
       if (typeof openHistory !== 'function') return;
-      await openHistory(+b.dataset.i);
+      await openHistory(i);
       // Land on the first topic with something due
       setTimeout(() => {
         const tag = document.querySelector('#tab-notes .nv-weak');
@@ -325,7 +320,23 @@
           box.scrollTop = box.scrollTop + sec.getBoundingClientRect().top - box.getBoundingClientRect().top - 60;
         }
       }, 600);
-    }));
+    };
+    const pill = slot.querySelector('.rd-pill');
+    if (one) { pill.onclick = () => open(+data.lectures[0].index); return; }
+    pill.onclick = e => {
+      e.stopPropagation();
+      let menu = slot.querySelector('.rd-menu');
+      if (menu) { menu.remove(); return; }
+      menu = document.createElement('div');
+      menu.className = 'rd-menu';
+      menu.innerHTML = '<div class="rd-sub">' + data.total + ' questions to review today</div>'
+        + data.lectures.map(l => '<button type="button" class="rd-lec" data-i="' + l.index + '">' + esc(l.name)
+          + '<span>' + l.due + '</span></button>').join('');
+      slot.appendChild(menu);
+      menu.querySelectorAll('.rd-lec').forEach(b => b.onclick = () => { menu.remove(); open(+b.dataset.i); });
+      const away = ev => { if (!slot.contains(ev.target)) { menu.remove(); document.removeEventListener('click', away); } };
+      setTimeout(() => document.addEventListener('click', away), 0);
+    };
   }
 
   // Refresh the card whenever the lecture list is drawn

@@ -349,19 +349,17 @@
       c.querySelector('.dg-answer').innerHTML = '';
       if (typed) {
         // They typed an answer: the app already knows if it's right, so no
-        // "Got it / Missed it" press. Move on by itself (or on Enter / click).
+        // "Got it / Missed it" press. Next (or Enter) moves on when they're ready.
         c.querySelector('.dg-result').innerHTML =
             '<div class="dg-truth ' + (ok ? 'is-right' : 'is-wrong') + '">'
           + (ok ? '\u2705 Right: ' : '\u274C You typed \u201C' + esc(typed) + '\u201D. It\u2019s ')
           + '<b>' + esc(label) + '</b></div>'
           + '<div class="dg-rate"><button type="button" class="dg-next is-main">Next \u2192</button></div>'
-          + '<div class="dg-auto">Next one in a moment\u2026</div>';
+          + '<div class="dg-auto">or press Enter</div>';
         const here = i;
-        const go = () => { if (i === here && shown && document.body.contains(c)) next(ok); };
         const btn = c.querySelector('.dg-next');
-        btn.onclick = go;
+        btn.onclick = () => { if (i === here && shown) next(ok); };
         btn.focus();
-        timer = setTimeout(go, ok ? 1200 : 2600);
         if (window.soundCorrect && ok) soundCorrect();
         if (window.soundWrong && !ok) soundWrong();
         return;

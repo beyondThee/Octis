@@ -1513,24 +1513,28 @@
   .notes-view .rv-self { margin-top: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 600; }
   .notes-view .rv-err { color: #A32D2D; font-size: 13px; }
   .notes-view .nv-missed-top { margin-top: 12px; }
-  #reviewDueCard {
-    margin: 0 0 18px; padding: 16px 18px; border-radius: 16px;
-    background: #FFF1EC; border: 1px solid #F3B9A5; color: #3a1a10;
-  }
-  [data-theme="dark"] #reviewDueCard { background: #3b2018; border-color: #6b3424; color: #F7DED5; }
-  #reviewDueCard .rd-head { display: flex; flex-direction: column; margin-bottom: 10px; }
-  #reviewDueCard .rd-title { font-family: 'DM Serif Display', serif; font-size: 20px; }
-  #reviewDueCard .rd-title::before { content: '\1F4DA\FE0E  '; }
-  #reviewDueCard .rd-sub { font-size: 13px; opacity: 0.8; }
-  #reviewDueCard .rd-list { display: flex; flex-wrap: wrap; gap: 8px; }
-  #reviewDueCard .rd-lec {
-    font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 600; cursor: pointer;
-    padding: 8px 14px; border-radius: 12px; border: none; background: #D85A30; color: #fff;
-  }
-  #reviewDueCard .rd-lec span {
-    display: inline-block; min-width: 20px; margin-left: 6px; padding: 0 6px; border-radius: 999px;
-    background: rgba(255,255,255,0.25); font-size: 12px;
-  }
+  /* "To review today": one slim button between the list tabs and Cram */
+  #reviewDueSlot { position: relative; margin-right: 12px; flex: 0 1 auto; min-width: 0; }
+  #reviewDueSlot:empty { display: none; }
+  .rd-pill { display: flex; align-items: center; gap: 8px; height: 42px; max-width: min(420px, 100%); padding: 0 16px; border-radius: 13px;
+             font-family: 'DM Sans', sans-serif; font-size: 15px; font-weight: 600; cursor: pointer;
+             border: 1px solid #F3B9A5; background: #FFF1EC; color: #9a3412; white-space: nowrap; }
+  [data-theme="dark"] .rd-pill { background: #3b2018; border-color: #6b3424; color: #F7DED5; }
+  .rd-pill:hover { border-color: #D85A30; }
+  .rd-pill .rd-n { background: #D85A30; color: #fff; border-radius: 999px; padding: 1px 9px; font-size: 13px; }
+  .rd-pill .rd-name { overflow: hidden; text-overflow: ellipsis; font-weight: 500; opacity: 0.85; }
+  .rd-menu { position: absolute; right: 0; top: 52px; z-index: 40; min-width: 260px; max-width: 380px; padding: 6px;
+             background: var(--card); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.18); }
+  .rd-menu .rd-lec { display: flex; justify-content: space-between; gap: 10px; width: 100%; text-align: left; padding: 9px 10px;
+                     border: none; background: transparent; color: var(--text); border-radius: 8px; cursor: pointer;
+                     font-family: 'DM Sans', sans-serif; font-size: 14px; }
+  .rd-menu .rd-lec:hover { background: var(--blue-light); }
+  .rd-menu .rd-lec span { color: #D85A30; font-weight: 700; }
+  .rd-menu .rd-sub { font-size: 12px; color: var(--muted); padding: 4px 10px 6px; }
+  /* Home: no empty space under the record card when nothing is running */
+  .progress-wrap:not(.visible) { height: 0; margin: 0; }
+  .status-text:empty { display: none; }
+  .history-section { margin-top: 18px; }
 
   /* ── Print / Save PDF (static/print_pack.js) ── */
   #results-screen { position: relative; }
@@ -2008,6 +2012,9 @@
   .tb-pic-msg.is-ok { color: #0F6E56; }
   .tb-pic-msg.is-err { color: #A32D2D; }
   #textbookInput.is-reading { opacity: 0.7; }
+  .tb-pic-go { font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 600; padding: 3px 10px; margin: 0 4px; border-radius: 8px;
+               border: 1px solid var(--blue); background: transparent; color: var(--blue); cursor: pointer; }
+  .notes-view .nv-img.nv-flash img { box-shadow: 0 0 0 4px var(--blue); transition: box-shadow 0.3s; }
   #textbookInput.is-drop { border-color: var(--blue) !important; box-shadow: 0 0 0 3px rgba(91,82,224,0.2); }
 </style>
 </head>
@@ -2289,6 +2296,7 @@
               class="share-badge" id="sharedBadge" style="display:none;"></span></button>
           </div>
         </div>
+        <div id="reviewDueSlot"></div>
         <button onclick="openCram()" title="Study several lectures at once"
           style="padding:12px 34px;background:var(--blue);color:#fff;border:none;border-radius:13px;
                  font-family:'DM Sans',sans-serif;font-size:16px;font-weight:600;cursor:pointer;
@@ -2443,7 +2451,7 @@
   <div id="textbookSection" style="margin-top:14px;display:none;">
     <div style="font-size:13px;font-weight:600;color:var(--muted);margin-bottom:8px;letter-spacing:0.04em;">ADD TEXTBOOK CONTENT</div>
     <textarea id="textbookInput" placeholder="Paste text from your textbook here and Quick Notes will combine it with the lecture to create enhanced study materials..." style="width:100%;min-height:140px;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px;font-family:'DM Sans',sans-serif;font-size:14px;color:var(--text);resize:vertical;outline:none;line-height:1.7;transition:background var(--transition),border-color var(--transition),color var(--transition);"></textarea>
-    <div id="tbPicHint" class="tb-pic-hint">📷 <b>Got a picture of a textbook page?</b> Paste it (Ctrl+V) or drop it in the box. Quick Notes reads the words on this computer. The picture itself is never sent.</div>
+    <div id="tbPicHint" class="tb-pic-hint">📷 <b>Got a picture or diagram?</b> Paste it (Ctrl+V) or drop it in the box, and it goes into your notes under the topic it fits.</div>
     <div id="tbPicMsg" class="tb-pic-msg"></div>
     <button onclick="submitTextbook()" style="width:100%;margin-top:10px;padding:14px;background:var(--teal,#1D9E75);color:#fff;border:none;border-radius:12px;font-family:'DM Sans',sans-serif;font-size:15px;font-weight:600;cursor:pointer;transition:background 0.2s;" onmouseover="this.style.background='#0F6E56'" onmouseout="this.style.background='#1D9E75'">✨ Enhance with Textbook</button>
   </div>
@@ -3661,7 +3669,7 @@
       return `
         <div class="history-card" onclick="openHistory(${realIndex})">
           <div class="history-info">
-            <div class="history-name">${e.name}${e.share_id ? ' <span class="share-saved">SHARED</span>' : ''}</div>
+            <div class="history-name">${e.name}</div>
             <div class="history-meta">${e.shared_by ? 'From ' + escapeHtml(e.shared_by) : e.date + ' &nbsp;·&nbsp; ' + e.duration} &nbsp; ${chip}</div>
           </div>
           <span class="history-arrow">›</span>
@@ -4340,51 +4348,67 @@
     });
   })();
 
-  // A picture pasted or dropped into the textbook box: Windows reads its
-  // words on this PC (/api/ocr-text) and they are typed into the box
+  // A picture pasted or dropped into the textbook box goes into the notes,
+  // under the section it fits (Windows reads its words on this PC only to
+  // pick the spot; nothing is sent)
   (function () {
     const box = document.getElementById('textbookInput');
     const msg = document.getElementById('tbPicMsg');
     if (!box) return;
     const pictures = list => [...(list || [])].filter(f => f && /^image\//.test(f.type));
     let busy = 0;
-    function say(text, kind) { msg.textContent = text; msg.className = 'tb-pic-msg' + (kind ? ' is-' + kind : ''); }
-    function insert(text) {
-      const a = box.selectionStart ?? box.value.length, b = box.selectionEnd ?? box.value.length;
-      const before = box.value.slice(0, a), after = box.value.slice(b);
-      const pad = before && !before.endsWith('\n') ? '\n\n' : '';
-      box.value = before + pad + text + (after && !after.startsWith('\n') ? '\n\n' : '') + after;
-      const pos = (before + pad + text).length;
-      box.setSelectionRange(pos, pos);
-      box.dispatchEvent(new Event('input', { bubbles: true }));
-    }
-    async function read(files) {
-      if (!files.length) return;
+    function say(html, kind) { msg.innerHTML = html; msg.className = 'tb-pic-msg' + (kind ? ' is-' + kind : ''); }
+    const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    async function place(files) {
+      const folder = (window._currentResultsEntry || {}).folder || '';
+      if (!files.length || !folder) return;
+      if (!window._notesCanEdit) { say('Pictures can\u2019t be added to these notes.', 'err'); return; }
+      if (window.qnNotesEditor && qnNotesEditor.isOpen()) { say('Save or cancel your notes edits first.', 'err'); return; }
       busy++;
       box.classList.add('is-reading');
-      say(files.length > 1 ? 'Reading the words in your ' + files.length + ' pictures\u2026' : 'Reading the words in your picture\u2026');
-      let ok = 0, err = '';
-      for (const f of files) {
-        const form = new FormData();
-        form.append('file', f, f.name || 'picture.png');
+      say(files.length > 1 ? 'Adding your ' + files.length + ' pictures to the notes\u2026' : 'Adding your picture to the notes\u2026');
+      const spots = [], names = [];
+      let err = '';
+      for (const f0 of files) {
         try {
-          const r = await fetch('/api/ocr-text', { method: 'POST', body: form });
+          const f = window.qnNotesEditor && qnNotesEditor.shrink ? await qnNotesEditor.shrink(f0) : f0;
+          const form = new FormData();
+          form.append('folder', folder);
+          form.append('file', f, f.name || 'picture.png');
+          const up = await fetch('/api/notes/image', { method: 'POST', body: form });
+          const ud = await up.json().catch(() => ({}));
+          if (!up.ok || !ud.name) throw new Error(ud.error || 'Couldn\u2019t save that picture.');
+          const r = await fetch('/api/notes/place-image', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                                               body: JSON.stringify({ folder, name: ud.name }) });
           const d = await r.json().catch(() => ({}));
-          if (!r.ok || !d.text) throw new Error(d.error || 'Couldn\u2019t read that picture.');
-          insert(d.text.trim());
-          ok++;
+          if (!r.ok || !d.ok) throw new Error(d.error || 'Couldn\u2019t add that picture.');
+          window._currentNotesText = d.notes;
+          spots.push(d.heading);
+          names.push(ud.name);
         } catch (e) { err = e.message; }
       }
       busy--;
       if (!busy) box.classList.remove('is-reading');
-      if (ok) say('\u2705 Added the words from ' + (ok === 1 ? 'your picture' : ok + ' pictures') + '. Check them, then press Enhance with Textbook.' + (err ? ' One picture couldn\u2019t be read: ' + err : ''), 'ok');
-      else say(err, 'err');
+      if (spots.length) {
+        if (typeof qnAfterNotesEdit === 'function') qnAfterNotesEdit();
+        const where = spots.map(h => h ? 'under <b>' + esc(h) + '</b>' : 'at the end').filter((v, i, a) => a.indexOf(v) === i).join(', ');
+        say('\u2705 Added ' + (spots.length === 1 ? 'your picture' : spots.length + ' pictures') + ' to your notes ' + where
+            + '. <button type="button" class="tb-pic-go">Show me</button> To move it, press <b>Edit</b> on your notes and drag it.'
+            + (err ? ' One picture couldn\u2019t be added: ' + esc(err) : ''), 'ok');
+        const go = msg.querySelector('.tb-pic-go');
+        if (go) go.onclick = () => {
+          const want = names[names.length - 1];
+          const last = [...document.querySelectorAll('#tab-notes .nv-img')].find(f => { const im = f.querySelector('img'); return im && im.dataset.name === want; }) || null;
+          const sec = last && last.closest('.nv-section'); if (sec) sec.open = true;
+          if (last) { last.scrollIntoView({ block: 'center', behavior: 'smooth' }); last.classList.add('nv-flash'); setTimeout(() => last.classList.remove('nv-flash'), 1600); }
+        };
+      } else say(esc(err), 'err');
     }
     box.addEventListener('paste', e => {
       const files = pictures(e.clipboardData && e.clipboardData.files);
       if (!files.length) return;
       e.preventDefault();
-      read(files);
+      place(files);
     });
     box.addEventListener('dragover', e => { if ([...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files')) { e.preventDefault(); box.classList.add('is-drop'); } });
     box.addEventListener('dragleave', () => box.classList.remove('is-drop'));
@@ -4395,8 +4419,8 @@
       e.preventDefault();
       e.stopPropagation();
       const files = pictures(all);
-      if (!files.length) { say('Only pictures can be read here (PNG, JPG, GIF or WEBP).', 'err'); return; }
-      read(files);
+      if (!files.length) { say('Only pictures can be added here (PNG, JPG, GIF or WEBP).', 'err'); return; }
+      place(files);
     });
   })();
 

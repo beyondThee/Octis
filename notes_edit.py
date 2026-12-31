@@ -345,7 +345,7 @@ def _topic_words(s):
     return {w for w in _words(s) if len(w) >= 4 and w not in _STOP}
 
 
-def place_slide_pictures(notes, slide_list, names):
+def place_slide_pictures(notes, slide_list, names, alt_text=None, fallback="prev"):
     """
     Put one picture line per slide into the notes, each right under the
     heading of the section it is most about (shared words with the slide's
@@ -374,6 +374,8 @@ def place_slide_pictures(notes, slide_list, names):
     idf = {w: math.log(1 + len(secs) / c) for w, c in df.items()}
 
     def alt(s):
+        if alt_text:
+            return alt_text
         t = re.sub(r"[\[\]\n\r]+", " ", s.get("title") or "").strip()[:80]
         return f"Slide {s.get('n')}" + (f": {t}" if t else "")
 
@@ -392,12 +394,15 @@ def place_slide_pictures(notes, slide_list, names):
             if score > best_score:
                 best, best_score = start, score
         if best is None or best_score < 1.0:
-            best = prev                # no clear match: stay with the slide before
+            # no clear match: stay with the slide before (a deck), or go at the end
+            best = prev if fallback == "prev" else "end"
         prev = best
         place.setdefault(best, []).append(f"![{alt(s)}](images/{name})")
 
     out = []
+    tail = place.pop("end", [])
     lead = place.pop(None, [])
+    lead = lead + tail if not secs else lead
     if not secs:                     # notes without sections: all at the end
         return (notes.rstrip() + "\n\n" + "\n\n".join(lead)).strip() if lead else notes
     for i, line in enumerate(lines):
@@ -409,10 +414,34 @@ def place_slide_pictures(notes, slide_list, names):
             # keep a blank line between the pictures and the section's text
             if i + 1 < len(lines) and lines[i + 1].strip():
                 out.append("")
+    if tail:
+        while out and not out[-1].strip():
+            out.pop()
+        out += [""] + tail
     return "\n".join(out)
 
 
-def add_slides_to_notes(folder, slide_list, notes):
+def place_picture(notes, name, words):
+    """
+    One pasted picture: under the section its words match best (words read
+    on this PC, used only to choose the spot), else at the end of the notes.
+    Returns (new notes, heading it went under or "").
+    """
+    line = f"![picture](images/{name})"
+    new = place_slide_pictures(notes, [{"n": 0, "title": "", "text": words or ""}], [name],
+                               alt_text="picture", fallback="end")
+    heading = ""
+    rows = new.split("\n")
+    if line in rows and [r for r in rows if r.strip()][-1] != line:
+        for l in reversed(rows[:rows.index(line)]):
+            h = _HEAD_RE.match(l)
+            if h:
+                heading = _key(h.group(2))
+                break
+    return new, heading
+
+
+def add_slides_to_notes(folder, slide_list, notes, fresh=True):
     """
     Copy each slide picture into images/ and place it in notes.txt. The AI's
     own version is kept in notes_ai.txt, so the pictures count as the
@@ -431,6 +460,9 @@ def add_slides_to_notes(folder, slide_list, notes):
         shutil.copyfile(src, os.path.join(folder, "images", name))
         names.append(name)
     new = place_slide_pictures(notes, slide_list[:MAX_IMAGES], names)
-    _write(os.path.join(folder, "notes_ai.txt"), HEADER_NOTES + notes)
+    # The AI's version, so the pictures count as the student's lines. A
+    # student who already edited keeps their own base.
+    if fresh or not os.path.exists(os.path.join(folder, "notes_ai.txt")):
+        _write(os.path.join(folder, "notes_ai.txt"), HEADER_NOTES + notes)
     write_notes(folder, new)
     return new

@@ -769,6 +769,7 @@
     isDirty: () => !!(current && current.isDirty()),
     addPictures: files => current && current.addPictures(files),
     addImage: name => current && current.addImage(name),
+    shrink,
     close: () => { if (current) current.close(); },
     // for tests
     _toRows: toRows,

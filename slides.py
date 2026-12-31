@@ -56,6 +56,23 @@ def load(folder):
         return []
 
 
+def mark_in_notes(folder):
+    """Remember that this deck's pictures were put in the notes (done once)."""
+    path = os.path.join(folder or "", "slides.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, dict) or data.get("in_notes"):
+            return
+        data["in_notes"] = True
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        os.replace(tmp, path)
+    except Exception:
+        pass
+
+
 def info(folder):
     path = os.path.join(folder or "", "slides.json")
     try:
