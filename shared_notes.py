@@ -31,6 +31,7 @@ from flask import jsonify, request
 
 from note_generator import NoteGenerator, GenerateError
 from output_saver import OutputSaver
+from notes_edit import strip_images
 
 
 def _read_body(folder, name):
@@ -102,7 +103,8 @@ def register(app, state, load_user_history, load_history, save_history, load_cla
             "title":        entry.get("name") or "Lecture",
             "class_name":   cls.get("name", "") if cls else "",
             "lecture_date": entry.get("date", ""),
-            "notes":        _read_body(folder, "notes.txt"),
+            # Pictures stay on the owner's PC (the server only takes text)
+            "notes":        strip_images(_read_body(folder, "notes.txt")),
             "flashcards":   _read_body(folder, "flashcards.txt"),
             "summary":      _read_body(folder, "summary.txt"),
             "practice_test": _read_test(folder),

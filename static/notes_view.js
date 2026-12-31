@@ -41,6 +41,16 @@
     return null;
   }
 
+  // A picture line: ![caption](images/<name>). Only pictures saved in the
+  // lecture's own images folder (see notes_edit.py), never outside links.
+  const IMG_RE = /^\s*!\[([^\]\n]*)\]\(images\/([a-f0-9]{32}\.(?:png|jpg|gif|webp))\)\s*$/;
+
+  // Where the app serves a lecture's picture from
+  function imageUrl(name, folder) {
+    if (folder == null) folder = (window._currentResultsEntry || {}).folder || '';
+    return '/api/notes/image?folder=' + encodeURIComponent(folder) + '&name=' + encodeURIComponent(name);
+  }
+
   // Splits text into blocks: headings, lists, paragraphs.
   function parse(text) {
     const lines = text.replace(/\r\n?/g, '\n').split('\n');
@@ -63,6 +73,9 @@
       if (/^\s*([-*_])\s*\1\s*\1[\s\1]*$/.test(line)) {      // --- divider
         flushPara(); flushList(); continue;
       }
+
+      const im = line.match(IMG_RE);
+      if (im) { flushPara(); flushList(); blocks.push({ type: 'img', alt: im[1], name: im[2], text: '' }); continue; }
 
       const h = headingOf(line);
       if (h) { flushPara(); flushList(); blocks.push({ type: 'h', ...h }); continue; }
@@ -109,7 +122,12 @@
     return html;
   }
 
+  let imgFolder = null;     // set while rendering (opts.folder)
   function blockHtml(b) {
+    if (b.type === 'img') {
+      return '<figure class="nv-img"><img src="' + escapeHtml(imageUrl(b.name, imgFolder))
+        + '" alt="' + escapeHtml(b.alt || 'picture') + '" data-name="' + b.name + '" title="Click to see it bigger"></figure>';
+    }
     if (b.type === 'p') return '<p>' + inline(escapeHtml(b.text)) + '</p>';
     if (b.type === 'list') return listHtml(b.items);
     if (b.type === 'h') {
@@ -237,6 +255,7 @@
   // opts.tagText(list): the tag beside the section title.
   function markWeakSpots(el, missed, opts) {
     opts = opts || {};
+    if (el._nvEditing) return 0;          // the editor is open: leave it alone
     const secs = el._nvSections || [];
     el.querySelectorAll('.nv-weak, .nv-missed').forEach(x => x.remove());
     el.querySelectorAll('.nv-chip.is-weak').forEach(x => x.classList.remove('is-weak'));
@@ -334,12 +353,24 @@
    */
   function renderNotes(text, el, opts) {
     opts = opts || {};
+    imgFolder = opts.folder == null ? null : opts.folder;
     el.classList.add('notes-view');
     el.innerHTML = '';
     el._nvSections = [];
+    // "Edit notes" button (opts.onEdit), above everything else
+    const editBar = () => {
+      if (!opts.onEdit) return;
+      const bar = document.createElement('div');
+      bar.className = 'nv-editbar';
+      bar.innerHTML = '<button type="button" class="nv-edit-btn" title="Change, delete or add lines, and paste pictures">'
+        + '\u270F\uFE0F Edit notes</button><span class="nv-edit-hint">Change lines, add your own, paste pictures</span>';
+      bar.querySelector('button').addEventListener('click', () => opts.onEdit());
+      el.prepend(bar);
+    };
+    const finish = n => { editBar(); wireImages(el); imgFolder = null; return n; };
     if (!text || !text.trim()) {
       el.textContent = 'No notes generated.';
-      return 0;
+      return finish(0);
     }
 
     let blocks = parse(text);
@@ -372,7 +403,7 @@
     // opts.plain: no menu or folding (small previews)
     if (sections.length < 2 || opts.plain) {
       el.innerHTML = '<div class="nv-body nv-intro">' + sectionBodyHtml(blocks) + '</div>';
-      return sections.length;
+      return finish(sections.length);
     }
 
     let html = '<div class="nv-toolbar">'
@@ -427,11 +458,34 @@
       foldBtn.textContent = open ? 'Expand all' : 'Collapse all';
     });
 
-    return sections.length;
+    return finish(sections.length);
+  }
+
+  // Click a picture to see it full size; click again (or Esc) to close
+  function wireImages(el) {
+    el.querySelectorAll('.nv-img img').forEach(img => {
+      img.addEventListener('error', () => {
+        const f = img.closest('.nv-img');
+        if (f) { f.classList.add('is-missing'); f.textContent = 'Picture not found on this computer'; }
+      });
+      img.addEventListener('click', () => {
+        const box = document.createElement('div');
+        box.className = 'nv-lightbox';
+        box.innerHTML = '<img alt="">';
+        box.firstChild.src = img.src;
+        const close = () => { box.remove(); document.removeEventListener('keydown', onKey); };
+        const onKey = e => { if (e.key === 'Escape') close(); };
+        box.addEventListener('click', close);
+        document.addEventListener('keydown', onKey);
+        document.body.appendChild(box);
+      });
+    });
   }
 
   window.renderNotes = renderNotes;
   window.findInTranscript = findInTranscript;
   window.markWeakSpots = markWeakSpots;
   window._notesParse = parse;   // for tests
+  window.qnNotesImageUrl = imageUrl;
+  window.qnNotesHeadingOf = headingOf;
 })();

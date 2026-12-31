@@ -45,11 +45,35 @@
     return { title: title.trim(), date, notes, cards, test, notesQs };
   }
 
+  // ── Pictures in the notes ─────────────────────────────────────
+  // The printout is one self-contained page, so each picture is put in as
+  // data (not a link to the app). Loaded when the Print box opens.
+  const imgCache = {};
+  function loadImages(notes) {
+    const names = [...String(notes || '').matchAll(/\]\(images\/([a-f0-9]{32}\.(?:png|jpg|gif|webp))\)/g)].map(m => m[1]);
+    return Promise.all(names.filter(n => !(n in imgCache)).map(n =>
+      fetch(window.qnNotesImageUrl(n))
+        .then(r => r.ok ? r.blob() : null)
+        .then(b => b && new Promise(res => {
+          const fr = new FileReader();
+          fr.onload = () => res(fr.result);
+          fr.onerror = () => res(null);
+          fr.readAsDataURL(b);
+        }))
+        .catch(() => null)
+        .then(url => { imgCache[n] = url || ''; })));
+  }
+
   // ── Parts of the printout ─────────────────────────────────────
   function notesPart(d) {
     const box = document.createElement('div');
     window.renderNotes(d.notes, box);
-    box.querySelectorAll('.nv-toolbar, .nv-find, .nv-weak').forEach(x => x.remove());
+    box.querySelectorAll('.nv-toolbar, .nv-find, .nv-weak, .nv-editbar').forEach(x => x.remove());
+    box.querySelectorAll('.nv-img').forEach(f => {
+      const img = f.querySelector('img');
+      const data = img && imgCache[img.dataset.name];
+      if (data) { img.src = data; img.removeAttribute('title'); } else f.remove();
+    });
     const answers = [];
     box.querySelectorAll('.nv-quiz').forEach(q => {
       const a = q.querySelector('.nv-a > div');
@@ -199,6 +223,8 @@
     .p-notes ul, .p-notes ol { margin: 2px 0 8px; padding-left: 1.3em; }
     .p-notes li { margin: 2px 0; }
     .p-notes p { margin: 0 0 6px; }
+    .nv-img { margin: 8px 0; text-align: center; break-inside: avoid; }
+    .nv-img img { max-width: 100%; max-height: 6.5in; border: 1px solid #ddd; border-radius: 4px; }
     .nv-sub { font-size: 1em; margin: 8px 0 3px; break-after: avoid; }
     .nv-know { background: #FFF7E0; border-left: 4px solid #F2B705; padding: 6px 12px 2px; margin: 8px 0; border-radius: 6px; break-inside: avoid; }
     .nv-quiz { background: #F3F2FE; border-left: 4px solid #5B52E0; padding: 6px 12px; margin: 8px 0; border-radius: 6px; break-inside: avoid; }
@@ -239,6 +265,7 @@
   // ── The picker box ────────────────────────────────────────────
   function openPrintPack() {
     const d = lectureData();
+    const imagesReady = loadImages(d.notes);
     const hasTest = questionsFor(d).length > 0;
     const opts = [
       ['notes', 'Study notes', 'Formatted notes with Know this cold boxes', !!d.notes.trim(), true],
@@ -288,6 +315,7 @@
     box.querySelector('.pp-cancel').onclick = close;
     box.querySelector('.pp-pdf').onclick = async () => {
       const c = ready(); if (!c) return;
+      await imagesReady;
       const html = buildHtml(c);
       if (window.qnDesktop && window.qnDesktop.savePdf) {
         msg('Making your PDF...');
@@ -301,6 +329,7 @@
     };
     box.querySelector('.pp-print').onclick = async () => {
       const c = ready(); if (!c) return;
+      await imagesReady;
       const html = buildHtml(c);
       if (window.qnDesktop && window.qnDesktop.printHtml) {
         close();

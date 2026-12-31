@@ -32,6 +32,7 @@ import uuid
 import functools
 import store
 import shared_notes
+import notes_edit
 
 app = Flask(__name__, static_folder='static', static_url_path='/static')
 # Re-read templates when they change on disk. Without this, Jinja caches the
@@ -564,7 +565,7 @@ def add_textbook():
     summary    = read_file("summary.txt")   # keep this unchanged
     if not transcript and entry.get("shared_from"):
         # Shared copies come without a transcript, so build on the notes
-        transcript = read_file("notes.txt")
+        transcript = notes_edit.strip_images(read_file("notes.txt")).strip()
 
     if not transcript:
         return jsonify({"error": "Transcript not found"}), 404
@@ -574,26 +575,60 @@ def add_textbook():
             state["generating"] = True
             state["status"]     = "Combining lecture and textbook content..."
 
-            generator = NoteGenerator(jwt_token=state["jwt_token"])
-            results   = generator.generate_with_textbook(transcript, textbook_text)
+            # Notes the student edited: build on THEIR version (so lines
+            # they deleted stay deleted), then put back any line they wrote
+            # and every picture, in case the AI dropped them.
+            old_notes = read_file("notes.txt")
+            old_cards = read_file("flashcards.txt")
+            edited    = notes_edit.is_edited(folder)
+            base      = read_file("notes_ai.txt")
+            source    = notes_edit.strip_images(old_notes).strip() if edited else transcript
+            if not source:
+                source = transcript
 
-            new_notes      = results.get("notes", "")
+            generator = NoteGenerator(jwt_token=state["jwt_token"])
+            results   = generator.generate_with_textbook(source, textbook_text)
+
+            ai_notes       = results.get("notes", "")
+            new_notes      = ai_notes
             new_flashcards = results.get("flashcards", "")
+            if new_notes and old_notes:
+                new_notes = notes_edit.keep_student_lines(ai_notes, old_notes,
+                                                          base if edited else old_notes)
+
+            # Keep the old notes and cards so the student can undo this
+            def keep(name, text):
+                notes_edit._write(os.path.join(folder, name), notes_edit.HEADER_NOTES + text)
+            if new_notes and old_notes:
+                keep("notes_before_textbook.txt", old_notes)
+                keep("flashcards_before_textbook.txt", old_cards)
+                ai_path = os.path.join(folder, "notes_ai.txt")
+                if os.path.exists(ai_path):
+                    os.replace(ai_path, os.path.join(folder, "notes_ai_before_textbook.txt"))
+                else:
+                    try:
+                        os.remove(os.path.join(folder, "notes_ai_before_textbook.txt"))
+                    except OSError:
+                        pass
 
             # Save updated notes and flashcards to the SAME folder
             if new_notes:
-                with open(os.path.join(folder, "notes.txt"), "w", encoding="utf-8") as f:
-                    f.write("LECTURE NOTES\n========================================\n\n" + new_notes)
+                notes_edit.write_notes(folder, new_notes)
+                # The AI's own words, so the next edit/rewrite can tell
+                # the student's lines apart
+                notes_edit._write(os.path.join(folder, "notes_ai.txt"),
+                                  notes_edit.HEADER_NOTES + ai_notes)
 
             if new_flashcards:
-                with open(os.path.join(folder, "flashcards.txt"), "w", encoding="utf-8") as f:
-                    f.write("FLASHCARDS\n========================================\n\n" + new_flashcards)
+                notes_edit._write(os.path.join(folder, "flashcards.txt"),
+                                  notes_edit.HEADER_CARDS + new_flashcards)
 
             # Return updated results — summary stays the same
             state["results"] = {
-                "notes":      new_notes,
-                "flashcards": new_flashcards,
+                "notes":      new_notes or old_notes,
+                "flashcards": new_flashcards or old_cards,
                 "summary":    summary,
+                "can_undo":   bool(new_notes and old_notes),
                 "transcript": transcript,
                 "entry":      entry,
                 "_index":     index if index != -1 else len(scoped) - 1,
@@ -722,6 +757,10 @@ def _json_body():
     """The request's JSON object, or {} for anything else (junk, a list, nothing)."""
     data = request.get_json(silent=True)
     return data if isinstance(data, dict) else {}
+
+
+# Editing notes + pictures in notes (/api/notes/...). See notes_edit.py.
+notes_edit.register(app, _my_folder)
 
 
 @app.route("/api/review", methods=["GET"])

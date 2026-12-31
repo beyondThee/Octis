@@ -1762,6 +1762,90 @@
   @keyframes qnUpFade { from { opacity: 0; } to { opacity: 1; } }
   @keyframes qnUpPop  { from { opacity: 0; transform: translateY(12px) scale(.96); } to { opacity: 1; transform: none; } }
   @keyframes qnUpSpin { to { transform: rotate(360deg); } }
+
+  /* ── Notes tab: pictures + Edit notes (static/notes_edit.js) ── */
+  .notes-view .nv-editbar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 12px 0 4px;
+  }
+  .notes-view .nv-edit-btn, .notes-view .ne-bar button, .notes-view .ne-add, .notes-view .ne-undo button {
+    font-family: 'DM Sans', sans-serif; font-size: 13.5px; font-weight: 600; line-height: 1.2;
+    padding: 7px 13px; border-radius: 10px; cursor: pointer;
+    border: 1px solid var(--border); background: transparent; color: var(--text);
+  }
+  .notes-view .nv-edit-btn:hover, .notes-view .ne-bar button:hover, .notes-view .ne-add:hover { border-color: var(--blue); color: var(--blue); }
+  .notes-view .nv-edit-hint { font-size: 12.5px; color: var(--muted); }
+  .notes-view .nv-img { margin: 12px 0; text-align: center; }
+  .notes-view .nv-img img {
+    max-width: 100%; max-height: 420px; border-radius: 10px; border: 1px solid var(--border);
+    cursor: zoom-in; background: #fff;
+  }
+  .notes-view .nv-img.is-missing { font-size: 13px; color: var(--muted); font-style: italic; }
+  .nv-lightbox {
+    position: fixed; inset: 0; z-index: 1000; background: rgba(10,10,20,0.85);
+    display: flex; align-items: center; justify-content: center; cursor: zoom-out; padding: 24px;
+  }
+  .nv-lightbox img { max-width: 100%; max-height: 100%; border-radius: 8px; background: #fff; }
+
+  .notes-view .ne-bar {
+    position: sticky; top: 0; z-index: 3;
+    display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+    margin: 0 -24px; padding: 12px 24px 10px;
+    background: var(--card); border-bottom: 1px solid var(--border);
+  }
+  .notes-view .ne-tools, .notes-view .ne-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .notes-view .ne-bar .ne-save { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .notes-view .ne-bar .ne-save:hover { color: #fff; opacity: 0.9; }
+  .notes-view .ne-bar .ne-save:disabled { opacity: 0.6; cursor: default; }
+  .notes-view .ne-tip { font-size: 13px; color: var(--muted); margin: 10px 0 8px; line-height: 1.5; }
+  .notes-view .ne-rows { padding-bottom: 8px; }
+  .notes-view .ne-wrap.is-drop .ne-rows { outline: 2px dashed var(--blue); outline-offset: 4px; border-radius: 8px; }
+  .notes-view .ne-row {
+    position: relative; display: flex; align-items: flex-start; gap: 6px;
+    padding: 3px 30px 3px 6px; margin: 1px 0; border-radius: 8px;
+    border: 1px solid transparent;
+  }
+  .notes-view .ne-row:hover { background: var(--blue-light); }
+  .notes-view .ne-row.is-focus { border-color: var(--blue); background: transparent; }
+  .notes-view .ne-row:focus { outline: none; }
+  .notes-view .ne-text {
+    flex: 1; min-width: 0; outline: none; font-size: 15.5px; line-height: 1.7;
+    white-space: pre-wrap; word-break: break-word; cursor: text;
+  }
+  .notes-view .ne-text:empty::before { content: attr(data-ph); color: var(--muted); }
+  .notes-view .ne-mark { flex: none; width: 0; }
+  .notes-view .ne-row[data-kind="li"] .ne-mark { width: 16px; text-align: center; line-height: 1.7; font-size: 15.5px; }
+  .notes-view .ne-row[data-kind="li"] .ne-mark::before { content: '\2022'; color: var(--blue); font-weight: 700; }
+  .notes-view .ne-row[data-kind="li"][data-ordered="1"] .ne-mark::before { content: '#'; font-weight: 600; }
+  .notes-view .ne-row[data-depth="1"] { margin-left: 24px; }
+  .notes-view .ne-row[data-depth="2"] { margin-left: 48px; }
+  .notes-view .ne-row[data-depth="3"] { margin-left: 72px; }
+  .notes-view .ne-row.is-h1 { margin-top: 14px; }
+  .notes-view .ne-row.is-h1 .ne-text { font-family: 'DM Serif Display', serif; font-size: 21px; line-height: 1.35; }
+  .notes-view .ne-row.is-h2 { margin-top: 6px; }
+  .notes-view .ne-row.is-h2 .ne-text { font-weight: 700; font-size: 16.5px; }
+  .notes-view .ne-del {
+    position: absolute; right: 4px; top: 4px; width: 22px; height: 22px; padding: 0;
+    border: none; border-radius: 6px; background: transparent; color: var(--muted);
+    font-size: 18px; line-height: 20px; cursor: pointer; opacity: 0;
+  }
+  .notes-view .ne-row:hover .ne-del, .notes-view .ne-row.is-focus .ne-del { opacity: 1; }
+  .notes-view .ne-del:hover { background: #FBE4E4; color: #A32D2D; }
+  .notes-view .ne-pic { flex: 1; text-align: center; padding: 6px 0; }
+  .notes-view .ne-pic img { max-width: 100%; max-height: 320px; border-radius: 8px; border: 1px solid var(--border); background: #fff; }
+  .notes-view .ne-pic-wait { display: none; font-size: 13px; color: var(--muted); }
+  .notes-view .ne-row.is-pending img { display: none; }
+  .notes-view .ne-row.is-pending .ne-pic-wait { display: inline-block; padding: 18px; }
+  .notes-view .ne-row.is-missing .ne-pic::after { content: 'Picture not found on this computer'; font-size: 13px; color: var(--muted); }
+  .notes-view .ne-row.is-missing img { display: none; }
+  .notes-view .ne-add { margin-top: 6px; color: var(--muted); border-style: dashed; }
+  .notes-view .ne-undo {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    margin: 10px 0 0; padding: 10px 14px; border-radius: 10px;
+    background: #E3F4EC; color: #0F5A42; font-size: 14px;
+  }
+  [data-theme="dark"] .notes-view .ne-undo { background: #173b30; color: #bfeedd; }
+  .notes-view .ne-undo button { padding: 5px 11px; color: inherit; border-color: currentColor; }
 </style>
 </head>
 <body>
@@ -3892,6 +3976,10 @@
   async function submitTextbook() {
     const text = document.getElementById('textbookInput').value.trim();
     if (!text) { alert('Please paste some textbook content first.'); return; }
+    if (window.qnNotesEditor && qnNotesEditor.isOpen()) {
+      alert('Save or cancel your note changes first, then add the textbook.');
+      return;
+    }
 
     document.getElementById('textbookSection').style.display = 'none';
     document.getElementById('progressWrap').classList.add('visible');
@@ -3911,9 +3999,12 @@
       const data = await res.json();
       if (data.results) {
         clearInterval(pollTimer);
-        data.results._index = -1;
+        // Stay on the lecture that was enhanced (not the newest one)
+        if (data.results._index == null) data.results._index = -1;
+        const canUndo = data.results.can_undo;
         showResults(data.results);
         flashSaved('Textbook added. Your notes and flashcards are updated.', false, 3500);
+        if (canUndo) qnShowTextbookUndo();
         return;
       }
       if (!data.generating && !data.recording && !data.results) {
@@ -3928,6 +4019,7 @@
     }, 1500);
   }
   async function openHistory(index) {
+    if (!qnNotesLeaveOk()) return;
     const res  = await fetch(`/api/history/${index}`);
     const data = await res.json();
     if (data.error) { alert(data.error); return; }
@@ -3987,9 +4079,12 @@
       `Saved · ${entry.date || ''} · ${entry.duration || ''}`;
 
     window._currentNotesText = results.notes || '';
-    renderNotes(results.notes || '', document.getElementById('tab-notes'), {
-      onFind: sec => showInTranscript(sec, results.transcript || ''),
-    });
+    if (window.qnNotesEditor) qnNotesEditor.close();
+    window._notesTranscript = results.transcript || '';
+    // Edit only lectures that have notes on this PC
+    window._notesCanEdit = !!entry.folder && (entry.status || 'generated') === 'generated'
+      && results.notes !== 'File not found.';
+    qnRenderNotesTab();
     // Missed questions saved for this lecture show up right away
     setTimeout(() => { if (typeof refreshNotesWeakSpots === 'function') refreshNotesWeakSpots(); }, 0);
     document.getElementById('flashcardsEdit').value            = results.flashcards || '';
@@ -4004,6 +4099,113 @@
     document.querySelectorAll('.tab-content').forEach((c,i) => c.classList.toggle('active', i===0));
     document.getElementById('studyBtn').style.display = 'none';
     if (typeof qnShareAfterShow === 'function') qnShareAfterShow(results);
+  }
+
+  // ── Notes tab: show, edit (static/notes_edit.js) ────────────
+  function qnRenderNotesTab() {
+    renderNotes(window._currentNotesText || '', document.getElementById('tab-notes'), {
+      onFind: sec => showInTranscript(sec, window._notesTranscript || ''),
+      onEdit: window._notesCanEdit && window.qnNotesEditor ? qnStartEditNotes : null,
+    });
+  }
+
+  function qnStartEditNotes() {
+    const el = document.getElementById('tab-notes');
+    document.getElementById('textbookSection').style.display = 'none';
+    qnNotesEditor.open(el, {
+      text:   window._currentNotesText || '',
+      folder: (window._currentResultsEntry || {}).folder || '',
+      onSaved: notes => {
+        window._currentNotesText = notes;
+        qnAfterNotesEdit();
+      },
+      onClose: qnAfterNotesEdit,
+    });
+  }
+
+  function qnAfterNotesEdit() {
+    qnRenderNotesTab();
+    refreshNotesWeakSpots();
+    const onNotes = document.getElementById('tab-notes').classList.contains('active');
+    document.getElementById('textbookSection').style.display = onNotes ? 'block' : 'none';
+  }
+
+  // A picture dropped or pasted on the Notes tab opens the editor with it.
+  // A file dropped anywhere else is ignored: without this the desktop app
+  // would leave Quick Notes and show the file instead.
+  (function () {
+    const hasFiles = e => [...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files');
+    const notesTab = () => document.getElementById('tab-notes');
+    const notesShowing = () => {
+      const t = notesTab();
+      return t && t.classList.contains('active') && t.offsetParent !== null;
+    };
+    const pictures = list => [...(list || [])].filter(f => f && /^image\//.test(f.type));
+    function editWith(files) {
+      if (!window._notesCanEdit || !window.qnNotesEditor || !files.length) return false;
+      if (!qnNotesEditor.isOpen()) qnStartEditNotes();
+      qnNotesEditor.addPictures(files);
+      return true;
+    }
+    document.addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
+    document.addEventListener('drop', e => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      if (e.target.closest && e.target.closest('.ne-wrap')) return;   // the editor took it
+      const t = notesTab();
+      if (t && t.contains(e.target) && !(window.qnNotesEditor && qnNotesEditor.isOpen())) {
+        if (!editWith(pictures(e.dataTransfer.files)) && window._notesCanEdit) {
+          flashSaved('Only pictures can be dropped on your notes (PNG, JPG, GIF or WEBP).', true, 3500);
+        }
+      }
+    });
+    document.addEventListener('paste', e => {
+      if (!notesShowing() || (window.qnNotesEditor && qnNotesEditor.isOpen())) return;
+      const el = document.activeElement;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA)$/.test(el.tagName))) return;
+      const cd = e.clipboardData;
+      const files = pictures(cd && cd.files);
+      if (files.length && editWith(files)) e.preventDefault();
+    });
+  })();
+
+  // Leaving the lecture with unsaved note changes?
+  function qnNotesLeaveOk() {
+    if (!window.qnNotesEditor || !qnNotesEditor.isDirty()) return true;
+    return confirm('You have changes to your notes that are not saved yet.\n\nLeave without saving them?');
+  }
+
+  // After "Enhance with Textbook": a bar with Undo
+  function qnShowTextbookUndo() {
+    const el = document.getElementById('tab-notes');
+    const folder = (window._currentResultsEntry || {}).folder || '';
+    if (!folder) return;
+    const bar = document.createElement('div');
+    bar.className = 'ne-undo';
+    bar.innerHTML = '<span>Textbook added to your notes and flashcards. Your own edits and pictures were kept.</span>'
+      + '<button type="button">Undo</button>';
+    bar.querySelector('button').onclick = async () => {
+      const btn = bar.querySelector('button');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/textbook/undo', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ folder }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Could not undo.');
+        window._currentNotesText = data.notes || '';
+        document.getElementById('flashcardsEdit').value = data.flashcards || '';
+        loadCardList(data.flashcards || '');
+        qnAfterNotesEdit();
+        flashSaved('Back to your notes from before the textbook.');
+      } catch (e) {
+        btn.disabled = false;
+        flashSaved(e.message || 'Could not undo.', true, 4000);
+      }
+    };
+    const editBar = el.querySelector(':scope > .nv-editbar');
+    if (editBar) editBar.after(bar); else el.prepend(bar);
   }
 
   // ── Notes → transcript: show where a section was said ───────
@@ -4108,6 +4310,8 @@
 
   // ── Back to home ─────────────────────────────────────────────
   function backHome() {
+    if (!qnNotesLeaveOk()) return;
+    if (window.qnNotesEditor) qnNotesEditor.close();
     document.getElementById('results-screen').classList.remove('visible');
     document.getElementById('results-screen').style.display  = 'none';
     document.getElementById('study-screen').style.display    = 'none';
@@ -4544,6 +4748,7 @@
   };
 </script>
 <script src="/static/notes_view.js"></script>
+<script src="/static/notes_edit.js"></script>
 <script src="/static/print_pack.js"></script>
 <script src="/static/review.js"></script>
 <script src="/static/practice.js"></script>
