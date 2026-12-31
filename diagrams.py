@@ -164,6 +164,35 @@ class OcrUnavailable(Exception):
     pass
 
 
+def _ocr_ready(img):
+    """
+    The picture as Windows OCR reads it best: see-through parts on white,
+    big pictures shrunk to 2400 px, and small ones (a diagram copied from a
+    web page is often ~400 px wide, so its labels are ~8 px tall) enlarged
+    2x. Tested on a real copied diagram: 1x found nothing usable, 2x found
+    most labels, 3x got blurry and found less.
+    """
+    from PIL import Image
+    if img.mode in ("RGBA", "LA", "P"):
+        img = img.convert("RGBA")
+        bg = Image.new("RGB", img.size, (255, 255, 255))
+        bg.paste(img, mask=img.getchannel("A"))
+        img = bg
+    else:
+        img = img.convert("RGB")
+    big = max(img.size) or 1
+    if big > 2400:
+        scale = 2400 / big
+    elif big < 1200:
+        scale = 2.0
+    else:
+        scale = 1.0
+    if scale != 1.0:
+        img = img.resize((max(1, int(img.width * scale)), max(1, int(img.height * scale))),
+                         Image.LANCZOS)
+    return img
+
+
 def _run_ocr(image_path):
     """Raw OCR result {w, h, lines:[{words:[{t,x,y,w,h}]}]} from Windows."""
     if sys.platform != "win32":
@@ -172,11 +201,7 @@ def _run_ocr(image_path):
     from PIL import Image
     tmp_dir = tempfile.mkdtemp(prefix="qn-ocr-")
     try:
-        # Windows OCR reads pictures up to about 2600 px: shrink big ones
-        img = Image.open(image_path).convert("RGB")
-        scale = min(1.0, 2400 / max(img.size))
-        if scale < 1:
-            img = img.resize((int(img.width * scale), int(img.height * scale)))
+        img = _ocr_ready(Image.open(image_path))
         png = os.path.join(tmp_dir, "ocr.png")
         img.save(png)
         ps1 = os.path.join(tmp_dir, "ocr.ps1")
@@ -193,7 +218,17 @@ def _run_ocr(image_path):
         if r.returncode != 0 or not r.stdout.strip():
             raise OcrUnavailable("Windows couldn't read the text in this picture. "
                                  "Drag boxes over the labels instead.")
-        return json.loads(r.stdout)
+        # Windows PowerShell leaves control characters (OCR sometimes "reads"
+        # a bell or tab) unescaped in its JSON: read it leniently, so one odd
+        # character can't wipe out every label
+        try:
+            return json.loads(r.stdout, strict=False)
+        except ValueError:
+            try:
+                return json.loads(re.sub(r"[\x00-\x1f]", " ", r.stdout))
+            except ValueError:
+                raise OcrUnavailable("Windows couldn't read the text in this picture. "
+                                     "Drag boxes over the labels instead.")
     finally:
         try:
             for n in os.listdir(tmp_dir):
@@ -209,6 +244,35 @@ def _f(v):
         return v if v == v else 0.0
     except (TypeError, ValueError):
         return 0.0
+
+
+_CTRL_RE = re.compile(r"[\x00-\x1f\x7f]")
+MAX_OCR_BYTES = 15 * 1024 * 1024
+
+
+def text_from_ocr(data):
+    """OCR result -> plain text, one line per line Windows found."""
+    if not isinstance(data, dict):
+        return ""
+    lines = data.get("lines") or []
+    if isinstance(lines, dict):
+        lines = [lines]
+    if not isinstance(lines, list):
+        return ""
+    out = []
+    for line in lines:
+        if not isinstance(line, dict):
+            continue
+        words = line.get("words") or []
+        if isinstance(words, dict):
+            words = [words]
+        if not isinstance(words, list):
+            continue
+        t = " ".join(_CTRL_RE.sub("", str(w.get("t", ""))).strip()
+                     for w in words if isinstance(w, dict)).strip()
+        if t:
+            out.append(re.sub(r"\s+", " ", t))
+    return "\n".join(out)[:200_000]
 
 
 def labels_from_ocr(data):
@@ -236,9 +300,9 @@ def labels_from_ocr(data):
             words = [words]
         if not isinstance(words, list):
             continue
-        words = [{"t": str(w.get("t", "")), "x": _f(w.get("x")), "y": _f(w.get("y")),
+        words = [{"t": _CTRL_RE.sub("", str(w.get("t", ""))), "x": _f(w.get("x")), "y": _f(w.get("y")),
                   "w": _f(w.get("w")), "h": _f(w.get("h"))}
-                 for w in words if isinstance(w, dict) and str(w.get("t", "")).strip()]
+                 for w in words if isinstance(w, dict) and _CTRL_RE.sub("", str(w.get("t", ""))).strip()]
         words.sort(key=lambda w: w.get("x", 0))
         groups, cur = [], []
         for w in words:
@@ -253,7 +317,9 @@ def labels_from_ocr(data):
             groups.append(cur)
         for g in groups:
             text = " ".join(str(w["t"]) for w in g)
-            label = slides._clean_label(text)
+            if text.rstrip().endswith((".", "!", "?")) and len(text.split()) >= 3:
+                continue                         # a sentence, not a label
+            label = slides._clean_label(text).rstrip(".,;:")
             if not slides._is_label(label) or len(label) < 2:
                 continue
             x0 = min(w["x"] for w in g); y0 = min(w["y"] for w in g)
@@ -397,3 +463,47 @@ def register(app, my_folder):
             return jsonify({"error": "Couldn't read the labels in this picture. "
                                      "Drag boxes over them instead.", "reason": "no_ocr"}), 422
         return jsonify({"boxes": boxes, "from": "ocr"})
+
+    @app.route("/api/ocr-text", methods=["POST"])
+    def ocr_text():
+        """
+        A picture pasted into the textbook box: Windows reads its words on
+        this PC and only the text goes on (the picture is never sent).
+        """
+        f = request.files.get("file")
+        if not f:
+            return jsonify({"error": "No picture"}), 400
+        data = f.read(MAX_OCR_BYTES + 1)
+        if not data:
+            return jsonify({"error": "The picture is empty."}), 400
+        if len(data) > MAX_OCR_BYTES:
+            return jsonify({"error": "That picture is too big (15 MB max)."}), 413
+        tmp_dir = tempfile.mkdtemp(prefix="qn-ocrt-")
+        try:
+            path = os.path.join(tmp_dir, "in")
+            with open(path, "wb") as out:
+                out.write(data)
+            try:
+                from PIL import Image
+                with Image.open(path) as im:
+                    im.verify()
+            except Exception:
+                return jsonify({"error": "That file isn't a picture Quick Notes can read."}), 400
+            try:
+                text = text_from_ocr(_run_ocr(path))
+            except OcrUnavailable as e:
+                return jsonify({"error": str(e).replace("Drag boxes over the labels instead.", "")
+                                .replace("You can still drag boxes over the labels yourself.", "")
+                                .strip() or "Couldn't read this picture.", "reason": "no_ocr"}), 422
+            except Exception:
+                return jsonify({"error": "Couldn't read the words in this picture.", "reason": "no_ocr"}), 422
+            if not text.strip():
+                return jsonify({"error": "No words found in this picture. Try a sharper or bigger copy."}), 422
+            return jsonify({"text": text})
+        finally:
+            try:
+                for n in os.listdir(tmp_dir):
+                    os.remove(os.path.join(tmp_dir, n))
+                os.rmdir(tmp_dir)
+            except OSError:
+                pass

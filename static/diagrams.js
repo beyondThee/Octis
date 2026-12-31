@@ -93,8 +93,10 @@
       +   '<input class="dg-title" maxlength="120" placeholder="Name this diagram">'
       +   '<button type="button" class="dg-x" title="Close">\u00D7</button>'
       + '</div>'
-      + '<div class="dg-tip">Drag over a label to cover it. Click a cover to type its name. '
-      +   'These become cards: you name each covered part.</div>'
+      + '<div class="dg-tip"><b>How it works:</b>'
+      +   '<span><b>1.</b> Press <b>Find labels automatically</b>, or drag over a label on the picture to cover it.</span>'
+      +   '<span><b>2.</b> Check each cover\u2019s name on the right.</span>'
+      +   '<span><b>3.</b> Save. Each covered part becomes a flashcard.</span></div>'
       + '<div class="dg-body">'
       +   '<div class="dg-stage"><img alt="" draggable="false"><div class="dg-layer"></div></div>'
       +   '<div class="dg-side">'
@@ -109,6 +111,8 @@
       +   '<button type="button" class="dg-save">Save cards</button>'
       + '</div>';
     const img = c.querySelector('img'), layer = c.querySelector('.dg-layer');
+    // Start with the labels Quick Notes can find on its own
+    if (opts.autoFind && !(card && card.boxes && card.boxes.length)) setTimeout(() => { const f = c.querySelector('.dg-find'); if (f && document.body.contains(f)) f.click(); }, 60);
     const list = c.querySelector('.dg-list'), msg = c.querySelector('.dg-msg');
     const titleIn = c.querySelector('.dg-title');
     titleIn.value = (card && card.title) || opts.title || '';
@@ -292,7 +296,7 @@
     // Mix each diagram's parts, keep diagrams together
     queue = cards.flatMap(cd => shuffle(cd.boxes.map((_, bi) => ({ cd, bi }))));
     let mode = startMode || 'all';
-    let i = 0, shown = false;
+    let i = 0, shown = false, timer = null;
     const missed = [];
     let right = 0;
     const m = modal('dg-study');
@@ -343,23 +347,40 @@
       const typed = c.querySelector('.dg-type').value.trim();
       const ok = typed && isRight(typed, label);
       c.querySelector('.dg-answer').innerHTML = '';
+      if (typed) {
+        // They typed an answer: the app already knows if it's right, so no
+        // "Got it / Missed it" press. Move on by itself (or on Enter / click).
+        c.querySelector('.dg-result').innerHTML =
+            '<div class="dg-truth ' + (ok ? 'is-right' : 'is-wrong') + '">'
+          + (ok ? '\u2705 Right: ' : '\u274C You typed \u201C' + esc(typed) + '\u201D. It\u2019s ')
+          + '<b>' + esc(label) + '</b></div>'
+          + '<div class="dg-rate"><button type="button" class="dg-next is-main">Next \u2192</button></div>'
+          + '<div class="dg-auto">Next one in a moment\u2026</div>';
+        const here = i;
+        const go = () => { if (i === here && shown && document.body.contains(c)) next(ok); };
+        const btn = c.querySelector('.dg-next');
+        btn.onclick = go;
+        btn.focus();
+        timer = setTimeout(go, ok ? 1200 : 2600);
+        if (window.soundCorrect && ok) soundCorrect();
+        if (window.soundWrong && !ok) soundWrong();
+        return;
+      }
+      // Nothing typed ("just think it"): only the student knows, so ask.
       c.querySelector('.dg-result').innerHTML =
-          '<div class="dg-truth">' + (typed ? (ok ? '\u2705 Right: ' : '\u274C You typed \u201C' + esc(typed) + '\u201D. It\u2019s ') : 'It\u2019s ')
-        + '<b>' + esc(label) + '</b></div>'
+          '<div class="dg-truth">It\u2019s <b>' + esc(label) + '</b></div>'
         + '<div class="dg-rate">'
         +   '<button type="button" class="dg-miss">Missed it</button>'
-        +   '<button type="button" class="dg-got">' + (ok ? 'Next' : 'Got it') + '</button>'
+        +   '<button type="button" class="dg-got">Got it</button>'
         + '</div>';
       const got = c.querySelector('.dg-got'), miss = c.querySelector('.dg-miss');
       got.onclick = () => next(true);
       miss.onclick = () => next(false);
-      if (typed && !ok) miss.classList.add('is-main');
-      (typed && !ok ? miss : got).focus();
-      if (window.soundCorrect && ok) soundCorrect();
-      if (window.soundWrong && typed && !ok) soundWrong();
+      got.focus();
     }
 
     function next(ok) {
+      clearTimeout(timer);
       if (ok) right++; else missed.push(queue[i]);
       i++;
       render();
@@ -407,11 +428,14 @@
       +   (cards.length ? '<span class="dg-deck-sub">' + parts + ' part' + (parts === 1 ? '' : 's') + ' on ' + cards.length + ' picture' + (cards.length === 1 ? '' : 's') + '</span>'
                         : '<span class="dg-deck-sub">Cover the labels on a picture, then name each part</span>') + '</div>'
       +   (cards.length ? '<button type="button" class="dg-study-all">Study all</button>' : '') + '</div>'
+      +   (pics.length ? '<div class="dg-callout"><div class="dg-callout-i">\uD83C\uDFF7</div>'
+        + '<div class="dg-callout-t"><b>Turn any diagram into flashcards</b>'
+        + '<span>Pick a slide or a picture from your notes. Quick Notes can find the labels for you, or you drag over them yourself. Then quiz yourself on every part.</span></div>'
+        + '<button type="button" class="dg-new">+ Make diagram cards</button></div>' : '')
       +   '<div class="dg-thumbs">'
       +     cards.map(cd => '<div class="dg-thumb" data-id="' + cd.id + '"><img src="' + esc(fileUrl(cd.src)) + '" alt="" loading="lazy">'
             + '<div class="dg-thumb-t">' + esc(cd.title || 'Diagram') + '</div><div class="dg-thumb-n">' + cd.boxes.length + ' parts</div>'
             + '<div class="dg-thumb-b"><button type="button" class="dg-go">Study</button><button type="button" class="dg-ed">Edit</button></div></div>').join('')
-      +     (pics.length ? '<button type="button" class="dg-new">+ Make diagram cards<br><small>from a slide or a picture in your notes</small></button>' : '')
       +   '</div>'
       + '</div>';
     const byId = id => cards.find(c => c.id === id);
@@ -438,9 +462,11 @@
         (d.slides || []).forEach(s => { if (s.image) out.push({ src: 'slides/' + s.image, title: s.title || 'Slide ' + s.n, slide: s.n, label: 'Slide ' + s.n }); });
       } catch (e) {}
     }
-    const re = /\]\(images\/([a-f0-9]{32}\.(?:png|jpg|gif|webp))\)/g;
+    const re = /!\[([^\]\n]*)\]\(images\/([a-f0-9]{32}\.(?:png|jpg|gif|webp))\)/g;
     let mm, k = 0;
     while ((mm = re.exec(window._currentNotesText || ''))) {
+      if (entry.slides && /^Slide \d+/.test(mm[1])) continue;   // same picture as a slide above
+      mm = [mm[0], mm[2]];
       k++;
       out.push({ src: 'images/' + mm[1], title: 'Picture ' + k, label: 'Notes picture ' + k });
     }
@@ -450,6 +476,11 @@
   function pickPicture(pics, then) {
     const m = modal('dg-pick');
     const c = m.firstChild;
+    // Esc or a click outside the window closes it
+    m.tabIndex = -1;
+    setTimeout(() => m.focus(), 0);
+    m.addEventListener('keydown', e => { if (e.key === 'Escape') m._close(); });
+    m.addEventListener('click', e => { if (e.target === m) m._close(); });
     const used = new Set(all().map(x => x.src));
     c.innerHTML = '<div class="dg-head"><div class="dg-h">Pick a picture</div><button type="button" class="dg-x">\u00D7</button></div>'
       + '<div class="dg-pick-grid">' + pics.map((p, i) =>
@@ -516,6 +547,37 @@
     return fig;
   }
 
-  window.qnDiagrams = { load, edit, study, renderDeck, testQuestions, mixIntoTest, figure, pictureChoices,
+  // A clear button under every picture in the Notes tab
+  async function decorate(el) {
+    if (!el || !document.body.contains(el)) return;
+    const figs = [...el.querySelectorAll('.nv-img')].filter(f => f.querySelector('img[data-name]'));
+    if (!figs.length) return;
+    const cards = await load(true);
+    figs.forEach(f => {
+      const src = 'images/' + f.querySelector('img').dataset.name;
+      let bar = f.querySelector('.nv-img-cards');
+      if (!bar) { bar = document.createElement('div'); bar.className = 'nv-img-cards'; f.appendChild(bar); }
+      // A slide placed in the notes uses the slide's own cards
+      const sm = /^Slide (\d+)/.exec(f.querySelector('img').getAttribute('alt') || '');
+      const cd = cards.find(c => c.src === src) || (sm ? cards.find(c => c.slide === +sm[1]) : null);
+      const redo = () => decorate(el);
+      if (cd) {
+        bar.innerHTML = '<button type="button" class="nv-cards-go">\uD83C\uDFF7 Study the labels (' + cd.boxes.length + ')</button>'
+          + '<button type="button" class="nv-cards-ed">Edit labels</button>';
+        bar.querySelector('.nv-cards-go').onclick = () => study([cd]);
+        bar.querySelector('.nv-cards-ed').onclick = () => edit({ card: cd, onSaved: redo });
+      } else {
+        bar.innerHTML = '<button type="button" class="nv-cards-make">\uD83C\uDFF7 Turn this picture into label flashcards</button>';
+        // Name it after the slide, or the notes heading just above the picture
+        const altTxt = (f.querySelector('img').getAttribute('alt') || '').replace(/^Slide \d+:\s*/, '');
+        const above = [...el.querySelectorAll('h2, h3, h4, h5')].filter(h => h.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING).pop();
+        const heading = (sm && altTxt) || (above ? above.textContent.trim().slice(0, 120) : '');
+        const useSrc = sm && (window._currentResultsEntry || {}).slides ? 'slides/' + String(+sm[1]).padStart(3, '0') + '.png' : src;
+        bar.querySelector('.nv-cards-make').onclick = () => edit({ src: useSrc, title: heading || 'Diagram', slide: sm ? +sm[1] : undefined, onSaved: redo, autoFind: true });
+      }
+    });
+  }
+
+  window.qnDiagrams = { load, edit, study, renderDeck, decorate, testQuestions, mixIntoTest, figure, pictureChoices,
                         _isRight: isRight };
 })();

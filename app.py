@@ -519,6 +519,7 @@ def generate_saved(index):
 
     # Overwrite the saved files with the freshly generated content
     OutputSaver().save({**results, "transcript": transcript}, transcript, folder=folder)
+    _slides_into_notes(folder, results)
     prefetch_practice_test(folder, transcript)
 
     # Update the history entry: new title, mark as generated
@@ -1148,6 +1149,18 @@ def notes_questions(folder):
     return [q for q in out if q][:30]
 
 
+def _slides_into_notes(folder, results=None):
+    """A PowerPoint/PDF lecture: put every slide picture into the fresh notes."""
+    try:
+        deck = slides.load(folder)
+        if deck:
+            new = notes_edit.add_slides_to_notes(folder, deck, notes_edit.read_body(folder, "notes.txt"))
+            if results is not None:
+                results["notes"] = new
+    except Exception as e:
+        print(f"[slides] could not add slide pictures to the notes: {e}")
+
+
 def prefetch_practice_test(folder, transcript):
     """Start making this lecture's practice test in the background."""
     transcript = (transcript or "").strip()
@@ -1499,6 +1512,7 @@ def _keep_trying(folder, generate, every=120, tries=30):
             return                          # limit or access problem: stop
         transcript = _read_saved_transcript(folder)
         OutputSaver().save(results, transcript, folder=folder)
+        _slides_into_notes(folder)
         prefetch_practice_test(folder, transcript)
         history = load_history()            # re-read: it may have changed
         idx = next((i for i, e in enumerate(history) if e.get("folder") == folder), None)
@@ -1587,6 +1601,8 @@ def _process_upload(path, filename, kind, jwt, email):
 
     OutputSaver().save(results, text, folder=folder)
     results["transcript"] = text
+    # Every slide picture goes into the notes, under the section it matches
+    _slides_into_notes(folder, results)
     prefetch_practice_test(folder, text)
 
     entry = {

@@ -331,3 +331,106 @@ def register(app, my_folder):
             return jsonify({"error": f"Could not undo: {e.strerror or e}"}), 500
         return jsonify({"ok": True, "notes": notes,
                         "flashcards": read_body(folder, "flashcards.txt")})
+
+
+# ── Slide pictures in the notes (PowerPoint / PDF uploads) ────
+
+_STOP = set("""about above after again also because been before being below between both
+could does doing down during each from further have having here into itself just more most
+other over same should some such than that their them then there these they this those through
+under until very what when where which while with would your slide slides""".split())
+
+
+def _topic_words(s):
+    return {w for w in _words(s) if len(w) >= 4 and w not in _STOP}
+
+
+def place_slide_pictures(notes, slide_list, names):
+    """
+    Put one picture line per slide into the notes, each right under the
+    heading of the section it is most about (shared words with the slide's
+    title and text, rarer words count more). A slide that matches nothing
+    goes with the slide before it, so the deck's order holds; slides before
+    the first match go above the first section. names[i] is the picture
+    file in images/ for slide_list[i].
+    """
+    import math
+    lines = notes.split("\n")
+    heads = [(i, h) for i, h in ((i, _heading(l)) for i, l in enumerate(lines)) if h]
+    levels = [h[0] for _, h in heads]
+    top = min(levels) if levels else 0
+    if levels.count(1) == 1 and len(levels) > 1 and top == 1:
+        top = min([l for l in levels if l > 1] or [1])   # a lone "# Title" is not a section
+    starts = [i for i, h in heads if h[0] == top]
+    # Words of each section: its heading counts twice
+    secs = []
+    for k, s in enumerate(starts):
+        end = starts[k + 1] if k + 1 < len(starts) else len(lines)
+        secs.append((s, _topic_words(lines[s]), _topic_words("\n".join(lines[s:end]))))
+    df = {}
+    for _, hw, bw in secs:
+        for w in hw | bw:
+            df[w] = df.get(w, 0) + 1
+    idf = {w: math.log(1 + len(secs) / c) for w, c in df.items()}
+
+    def alt(s):
+        t = re.sub(r"[\[\]\n\r]+", " ", s.get("title") or "").strip()[:80]
+        return f"Slide {s.get('n')}" + (f": {t}" if t else "")
+
+    place = {}                       # line index to insert after -> [picture lines]
+    prev = None
+    for s, name in zip(slide_list, names):
+        if not name:
+            continue
+        tw = _topic_words(s.get("title") or "")
+        bw = _topic_words((s.get("text") or "") + " " + (s.get("notes") or ""))
+        best, best_score = None, 0.0
+        for start, hwords, swords in secs:
+            score = sum(idf.get(w, 0) for w in tw & swords) * 2 \
+                + sum(idf.get(w, 0) for w in tw & hwords) * 2 \
+                + sum(idf.get(w, 0) for w in bw & swords) * 0.5
+            if score > best_score:
+                best, best_score = start, score
+        if best is None or best_score < 1.0:
+            best = prev                # no clear match: stay with the slide before
+        prev = best
+        place.setdefault(best, []).append(f"![{alt(s)}](images/{name})")
+
+    out = []
+    lead = place.pop(None, [])
+    if not secs:                     # notes without sections: all at the end
+        return (notes.rstrip() + "\n\n" + "\n\n".join(lead)).strip() if lead else notes
+    for i, line in enumerate(lines):
+        if i == starts[0] and lead:
+            out += lead + [""]
+        out.append(line)
+        if i in place:
+            out += [""] + place[i]
+            # keep a blank line between the pictures and the section's text
+            if i + 1 < len(lines) and lines[i + 1].strip():
+                out.append("")
+    return "\n".join(out)
+
+
+def add_slides_to_notes(folder, slide_list, notes):
+    """
+    Copy each slide picture into images/ and place it in notes.txt. The AI's
+    own version is kept in notes_ai.txt, so the pictures count as the
+    student's lines and survive Enhance with Textbook. Returns the new notes.
+    """
+    import shutil
+    os.makedirs(os.path.join(folder, "images"), exist_ok=True)
+    names = []
+    for s in slide_list[:MAX_IMAGES]:
+        img = s.get("image") if isinstance(s, dict) else None
+        src = os.path.join(folder, "slides", img) if isinstance(img, str) else ""
+        if not img or not re.match(r"^\d{3}\.png$", img) or not os.path.isfile(src):
+            names.append("")
+            continue
+        name = uuid.uuid4().hex + ".png"
+        shutil.copyfile(src, os.path.join(folder, "images", name))
+        names.append(name)
+    new = place_slide_pictures(notes, slide_list[:MAX_IMAGES], names)
+    _write(os.path.join(folder, "notes_ai.txt"), HEADER_NOTES + notes)
+    write_notes(folder, new)
+    return new

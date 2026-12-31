@@ -1903,7 +1903,6 @@
   .dg-thumb-n { font-size: 12px; color: var(--muted); }
   .dg-thumb-b { display: flex; gap: 6px; margin-top: 6px; }
   .dg-thumb-b button { flex: 1; padding: 6px 8px !important; }
-  .dg-deck .dg-new { flex: none; width: 180px; border-style: dashed !important; color: var(--muted) !important; line-height: 1.4 !important; }
   .dg-new small { font-weight: 400; font-size: 12px; }
   body.dg-open { overflow: hidden; }
   .dg-modal { position: fixed; inset: 0; z-index: 950; background: rgba(15,15,30,0.55); display: flex; align-items: center; justify-content: center; padding: 18px; }
@@ -1970,10 +1969,46 @@
   .dg-pick-grid .is-used { opacity: 0.7; }
   .dg-test-fig { margin-bottom: 16px; }
   .dg-test-fig img { max-height: 40vh; }
-  .notes-view .ne-move { display: flex; flex-direction: column; gap: 4px; margin-right: 22px; opacity: 0; }
-  .notes-view .ne-row:hover .ne-move, .notes-view .ne-row.is-focus .ne-move { opacity: 1; }
-  .notes-view .ne-move button { width: 28px; height: 26px; padding: 0; border-radius: 6px; border: 1px solid var(--border);
-                                background: var(--card); color: var(--text); cursor: pointer; font-size: 14px; }
+  /* Notes editor: drag a picture to move it */
+  .notes-view .ne-grip { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-right: 18px; padding: 8px 6px;
+                         border-radius: 8px; color: var(--muted); cursor: grab; font-size: 18px; letter-spacing: -2px; line-height: 1;
+                         user-select: none; touch-action: none; border: 1px dashed transparent; }
+  .notes-view .ne-grip span { font-size: 11px; letter-spacing: 0; font-weight: 600; white-space: nowrap; }
+  .notes-view .ne-row:hover .ne-grip, .notes-view .ne-row.is-focus .ne-grip { border-color: var(--border); color: var(--blue); background: var(--blue-light); }
+  .notes-view .ne-row[data-kind="img"] .ne-pic { cursor: grab; touch-action: none; }
+  .notes-view .ne-wrap.is-moving, .notes-view .ne-wrap.is-moving * { cursor: grabbing !important; user-select: none; }
+  .notes-view .ne-row.is-dragging { opacity: 0.35; }
+  .notes-view .ne-row.is-moved { animation: ne-moved 0.7s ease; }
+  @keyframes ne-moved { from { background: var(--blue-light); } }
+  .notes-view .ne-drop-line { height: 4px; border-radius: 2px; background: var(--blue); margin: 3px 0; box-shadow: 0 0 0 3px rgba(91,82,224,0.18); }
+  /* Diagram cards: easy to find */
+  .dg-callout { display: flex; align-items: center; gap: 14px; margin-top: 12px; padding: 14px 16px; border-radius: 12px;
+                background: var(--blue-light); border: 1px solid rgba(91,82,224,0.25); }
+  .dg-callout-i { font-size: 28px; }
+  .dg-callout-t { flex: 1; font-size: 15px; color: var(--text); }
+  .dg-callout-t span { display: block; font-size: 14px; color: var(--text); opacity: 0.8; margin-top: 2px; }
+  .dg-deck .dg-callout .dg-new { flex: none; background: var(--blue) !important; color: #fff !important; border: none !important;
+                                 padding: 11px 18px !important; font-size: 15px !important; font-weight: 600 !important; border-radius: 10px !important; }
+  .dg-modal .dg-tip { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline; font-size: 15px; color: var(--text);
+                      background: var(--blue-light); border: 1px solid rgba(91,82,224,0.25); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; }
+  .dg-modal .dg-find { background: var(--blue) !important; color: #fff !important; border: none !important; font-size: 16px !important;
+                       font-weight: 700 !important; padding: 13px 14px !important; border-radius: 12px !important; box-shadow: 0 4px 14px rgba(91,82,224,0.3); }
+  .dg-modal .dg-find:disabled { opacity: 0.7; }
+  .dg-truth.is-right { color: #0F6E56; }
+  .dg-truth.is-wrong { color: #A32D2D; }
+  .dg-auto { font-size: 12px; color: var(--muted); text-align: center; margin-top: 6px; }
+  .notes-view .nv-img-cards { display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
+  .notes-view .nv-img-cards button { font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 600; padding: 8px 14px; border-radius: 10px;
+                                     border: 1px solid rgba(91,82,224,0.35); background: var(--blue-light); color: var(--blue); cursor: pointer; }
+  .notes-view .nv-img-cards .nv-cards-ed { background: transparent; color: var(--muted); border-color: var(--border); font-weight: 500; }
+  /* Textbook box: pictures */
+  .tb-pic-hint { font-size: 14px; color: var(--text); background: var(--blue-light); border-radius: 10px; padding: 9px 12px; margin-top: 8px; line-height: 1.5; }
+  .tb-pic-msg { font-size: 14px; margin-top: 6px; color: var(--muted); }
+  .tb-pic-msg:empty { display: none; }
+  .tb-pic-msg.is-ok { color: #0F6E56; }
+  .tb-pic-msg.is-err { color: #A32D2D; }
+  #textbookInput.is-reading { opacity: 0.7; }
+  #textbookInput.is-drop { border-color: var(--blue) !important; box-shadow: 0 0 0 3px rgba(91,82,224,0.2); }
 </style>
 </head>
 <body>
@@ -2408,6 +2443,8 @@
   <div id="textbookSection" style="margin-top:14px;display:none;">
     <div style="font-size:13px;font-weight:600;color:var(--muted);margin-bottom:8px;letter-spacing:0.04em;">ADD TEXTBOOK CONTENT</div>
     <textarea id="textbookInput" placeholder="Paste text from your textbook here and Quick Notes will combine it with the lecture to create enhanced study materials..." style="width:100%;min-height:140px;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px;font-family:'DM Sans',sans-serif;font-size:14px;color:var(--text);resize:vertical;outline:none;line-height:1.7;transition:background var(--transition),border-color var(--transition),color var(--transition);"></textarea>
+    <div id="tbPicHint" class="tb-pic-hint">📷 <b>Got a picture of a textbook page?</b> Paste it (Ctrl+V) or drop it in the box. Quick Notes reads the words on this computer. The picture itself is never sent.</div>
+    <div id="tbPicMsg" class="tb-pic-msg"></div>
     <button onclick="submitTextbook()" style="width:100%;margin-top:10px;padding:14px;background:var(--teal,#1D9E75);color:#fff;border:none;border-radius:12px;font-family:'DM Sans',sans-serif;font-size:15px;font-weight:600;cursor:pointer;transition:background 0.2s;" onmouseover="this.style.background='#0F6E56'" onmouseout="this.style.background='#1D9E75'">✨ Enhance with Textbook</button>
   </div>
 
@@ -4300,6 +4337,66 @@
       const cd = e.clipboardData;
       const files = pictures(cd && cd.files);
       if (files.length && editWith(files)) e.preventDefault();
+    });
+  })();
+
+  // A picture pasted or dropped into the textbook box: Windows reads its
+  // words on this PC (/api/ocr-text) and they are typed into the box
+  (function () {
+    const box = document.getElementById('textbookInput');
+    const msg = document.getElementById('tbPicMsg');
+    if (!box) return;
+    const pictures = list => [...(list || [])].filter(f => f && /^image\//.test(f.type));
+    let busy = 0;
+    function say(text, kind) { msg.textContent = text; msg.className = 'tb-pic-msg' + (kind ? ' is-' + kind : ''); }
+    function insert(text) {
+      const a = box.selectionStart ?? box.value.length, b = box.selectionEnd ?? box.value.length;
+      const before = box.value.slice(0, a), after = box.value.slice(b);
+      const pad = before && !before.endsWith('\n') ? '\n\n' : '';
+      box.value = before + pad + text + (after && !after.startsWith('\n') ? '\n\n' : '') + after;
+      const pos = (before + pad + text).length;
+      box.setSelectionRange(pos, pos);
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    async function read(files) {
+      if (!files.length) return;
+      busy++;
+      box.classList.add('is-reading');
+      say(files.length > 1 ? 'Reading the words in your ' + files.length + ' pictures\u2026' : 'Reading the words in your picture\u2026');
+      let ok = 0, err = '';
+      for (const f of files) {
+        const form = new FormData();
+        form.append('file', f, f.name || 'picture.png');
+        try {
+          const r = await fetch('/api/ocr-text', { method: 'POST', body: form });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok || !d.text) throw new Error(d.error || 'Couldn\u2019t read that picture.');
+          insert(d.text.trim());
+          ok++;
+        } catch (e) { err = e.message; }
+      }
+      busy--;
+      if (!busy) box.classList.remove('is-reading');
+      if (ok) say('\u2705 Added the words from ' + (ok === 1 ? 'your picture' : ok + ' pictures') + '. Check them, then press Enhance with Textbook.' + (err ? ' One picture couldn\u2019t be read: ' + err : ''), 'ok');
+      else say(err, 'err');
+    }
+    box.addEventListener('paste', e => {
+      const files = pictures(e.clipboardData && e.clipboardData.files);
+      if (!files.length) return;
+      e.preventDefault();
+      read(files);
+    });
+    box.addEventListener('dragover', e => { if ([...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files')) { e.preventDefault(); box.classList.add('is-drop'); } });
+    box.addEventListener('dragleave', () => box.classList.remove('is-drop'));
+    box.addEventListener('drop', e => {
+      box.classList.remove('is-drop');
+      const all = [...((e.dataTransfer && e.dataTransfer.files) || [])];
+      if (!all.length) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const files = pictures(all);
+      if (!files.length) { say('Only pictures can be read here (PNG, JPG, GIF or WEBP).', 'err'); return; }
+      read(files);
     });
   })();
 

@@ -68,7 +68,7 @@
   function notesPart(d) {
     const box = document.createElement('div');
     window.renderNotes(d.notes, box);
-    box.querySelectorAll('.nv-toolbar, .nv-find, .nv-weak, .nv-editbar').forEach(x => x.remove());
+    box.querySelectorAll('.nv-toolbar, .nv-find, .nv-weak, .nv-editbar, .nv-img-cards').forEach(x => x.remove());
     box.querySelectorAll('.nv-img').forEach(f => {
       const img = f.querySelector('img');
       const data = img && imgCache[img.dataset.name];

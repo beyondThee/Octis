@@ -275,8 +275,7 @@
         row.dataset.name = r.name || '';
         row.dataset.alt = r.alt || 'picture';
         row.innerHTML = '<div class="ne-pic"><img alt=""><span class="ne-pic-wait">Adding picture\u2026</span></div>'
-          + '<div class="ne-move"><button type="button" class="ne-up" title="Move picture up" tabindex="-1">\u2191</button>'
-          + '<button type="button" class="ne-down" title="Move picture down" tabindex="-1">\u2193</button></div>' + del;
+          + '<div class="ne-grip" title="Drag to move this picture">\u2807\u2807<span>Drag to move</span></div>' + del;
         const img = row.querySelector('img');
         if (r.name) { img.src = window.qnNotesImageUrl(r.name, folder); row.classList.remove('is-pending'); }
         else row.classList.add('is-pending');
@@ -403,19 +402,102 @@
               last && last.dataset.kind === 'li' ? { depth: +last.dataset.depth, ordered: last.dataset.ordered === '1' } : null);
     });
 
+    // ── Drag a picture to a new spot (grab the picture or its handle) ──
+    // Pointer events, not HTML drag-and-drop: works the same with a mouse,
+    // a touchpad or a touch screen, and never fights with dropping files.
+    let drag = null;
+    rowsEl.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      const row = e.target.closest('.ne-row[data-kind="img"]');
+      if (!row || e.target.closest('.ne-del') || row.classList.contains('is-pending')) return;
+      if (!e.target.closest('.ne-grip, .ne-pic')) return;
+      e.preventDefault();
+      drag = { row, startY: e.clientY, moved: false, line: null, before: undefined, id: e.pointerId };
+      try { rowsEl.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+    // The box that actually scrolls (the app scrolls a panel, not the window)
+    function scroller() {
+      for (let n = rowsEl.parentElement; n && n !== document.body; n = n.parentElement) {
+        const o = getComputedStyle(n).overflowY;
+        if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight) return n;
+      }
+      return document.scrollingElement || document.documentElement;
+    }
+    // Keep scrolling while the pointer rests near the top or bottom edge
+    let edgeTimer = null, lastY = 0;
+    function edgeScroll() {
+      if (!drag || !drag.moved) { edgeTimer = null; return; }
+      const edge = 90;
+      let dy = 0;
+      if (lastY < edge) dy = -Math.ceil((edge - lastY) / 5);
+      else if (lastY > window.innerHeight - edge) dy = Math.ceil((lastY - (window.innerHeight - edge)) / 5);
+      if (dy) {
+        scroller().scrollBy(0, dy);
+        const before = dropSpot(lastY);
+        if (before !== drag.before) { drag.before = before; if (before) before.before(drag.line); else rowsEl.appendChild(drag.line); }
+      }
+      edgeTimer = requestAnimationFrame(edgeScroll);
+    }
+    function dropSpot(y) {
+      // The row the picture would go in front of (null = the very end)
+      const rows = [...rowsEl.children].filter(r => r !== drag.row && r.classList.contains('ne-row'));
+      for (const r of rows) {
+        const b = r.getBoundingClientRect();
+        if (y < b.top + b.height / 2) return r;
+      }
+      return null;
+    }
+    rowsEl.addEventListener('pointermove', e => {
+      if (!drag || e.pointerId !== drag.id) return;
+      if (!drag.moved && Math.abs(e.clientY - drag.startY) < 5) return;
+      if (!drag.moved) {
+        drag.moved = true;
+        drag.row.classList.add('is-dragging');
+        wrapEl.classList.add('is-moving');
+        drag.line = document.createElement('div');
+        drag.line.className = 'ne-drop-line';
+      }
+      // Scroll while dragging near the top or bottom of the window
+      lastY = e.clientY;
+      if (!edgeTimer) edgeTimer = requestAnimationFrame(edgeScroll);
+      const before = dropSpot(e.clientY);
+      if (before !== drag.before) {
+        drag.before = before;
+        if (before) before.before(drag.line); else rowsEl.appendChild(drag.line);
+      }
+    });
+    function endDrag(e, cancel) {
+      if (!drag || (e && e.pointerId !== drag.id)) return;
+      const d = drag;
+      drag = null;
+      try { rowsEl.releasePointerCapture(d.id); } catch (_) {}
+      d.row.classList.remove('is-dragging');
+      wrapEl.classList.remove('is-moving');
+      if (d.line) d.line.remove();
+      if (!d.moved || cancel) return;
+      if (d.before) d.before.before(d.row); else rowsEl.appendChild(d.row);
+      d.row.focus({ preventScroll: true });
+      d.row.classList.add('is-moved');
+      setTimeout(() => d.row.classList.remove('is-moved'), 700);
+    }
+    rowsEl.addEventListener('pointerup', e => endDrag(e, false));
+    rowsEl.addEventListener('pointercancel', e => endDrag(e, true));
+    wrapEl.addEventListener('keydown', e => { if (e.key === 'Escape' && drag) { e.stopPropagation(); endDrag(null, true); } }, true);
+    // Keyboard: a focused picture moves with Alt+Up / Alt+Down
+    rowsEl.addEventListener('keydown', e => {
+      const row = e.target.closest && e.target.closest('.ne-row[data-kind="img"]');
+      if (!row || e.target !== row || !e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+      e.preventDefault();
+      if (e.key === 'ArrowUp' && row.previousElementSibling) row.previousElementSibling.before(row);
+      if (e.key === 'ArrowDown' && row.nextElementSibling) row.nextElementSibling.after(row);
+      row.focus();
+      row.scrollIntoView({ block: 'nearest' });
+    });
+
     // ── Clicks inside the lines ──
     rowsEl.addEventListener('click', e => {
       const del = e.target.closest('.ne-del');
       if (del) { removeRow(del.closest('.ne-row'), true); return; }
-      const up = e.target.closest('.ne-up'), down = e.target.closest('.ne-down');
-      if (up || down) {
-        const row = (up || down).closest('.ne-row');
-        if (up && row.previousElementSibling) row.previousElementSibling.before(row);
-        if (down && row.nextElementSibling) row.nextElementSibling.after(row);
-        row.focus();
-        row.scrollIntoView({ block: 'nearest' });
-        return;
-      }
       const row = e.target.closest('.ne-row');
       if (row && textOf(row) && !e.target.closest('.ne-text')) placeCaret(textOf(row), true);
     });

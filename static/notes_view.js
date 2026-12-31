@@ -463,6 +463,7 @@
 
   // Click a picture to see it full size; click again (or Esc) to close
   function wireImages(el) {
+    if (window.qnDiagrams && qnDiagrams.decorate && el.closest && el.closest("#tab-notes")) setTimeout(() => qnDiagrams.decorate(el), 0);
     el.querySelectorAll('.nv-img img').forEach(img => {
       img.addEventListener('error', () => {
         const f = img.closest('.nv-img');

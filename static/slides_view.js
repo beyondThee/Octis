@@ -5,7 +5,7 @@
  * Every slide in order, as a picture, with:
  *   - its speaker notes
  *   - the flashcards that came from it (matched by shared words, free)
- *   - "Add to my notes"     puts the slide picture in the notes editor
+ *   (every slide picture is also placed in the notes when the deck is uploaded)
  *   - "Study the labels"    label-the-diagram cards (static/diagrams.js)
  *
  * qnSlides.show(entry)   after a lecture opens: shows/hides the tab button
@@ -98,7 +98,6 @@
             + (s.image ? '<div class="sl-img"><img src="' + esc(url('slides/' + s.image)) + '" alt="Slide ' + s.n + '" loading="lazy" title="Click to see it bigger"></div>'
                        : '<div class="sl-text">' + esc(s.text).replace(/\n/g, '<br>') + '</div>')
             + '<div class="sl-actions">'
-            +   (s.image ? '<button type="button" class="sl-add">\uFF0B Add to my notes</button>' : '')
             +   (card ? '<button type="button" class="sl-study is-main">\uD83C\uDFF7 Study the labels (' + card.boxes.length + ')</button>'
                       + '<button type="button" class="sl-edit">Edit labels</button>'
                       : (s.image ? '<button type="button" class="sl-make">\uD83C\uDFF7 Make label cards</button>' : ''))
@@ -127,44 +126,17 @@
       document.body.appendChild(box);
     });
     el.querySelectorAll('.sl-fc').forEach(b => b.onclick = () => b.classList.toggle('is-flipped'));
-    el.querySelectorAll('.sl-add').forEach(b => b.onclick = () => addToNotes(slideOf(b), b));
     const refresh = () => render();
     el.querySelectorAll('.sl-make').forEach(b => b.onclick = () => {
       const s = slideOf(b);
       qnDiagrams.edit({ src: 'slides/' + s.image, title: s.title || 'Slide ' + s.n, slide: s.n,
-                        boxes: [], onSaved: refresh });
-      // Start with the labels Quick Notes can find on its own
-      setTimeout(() => { const f = document.querySelector('.dg-edit .dg-find'); if (f) f.click(); }, 50);
+                        boxes: [], onSaved: refresh, autoFind: true });
     });
     el.querySelectorAll('.sl-study').forEach(b => b.onclick = () => qnDiagrams.study([cardFor(slideOf(b).n)]));
     el.querySelectorAll('.sl-edit').forEach(b => b.onclick = () => qnDiagrams.edit({ card: cardFor(slideOf(b).n), onSaved: refresh }));
   }
 
-  async function addToNotes(s, btn) {
-    if (!window._notesCanEdit || !window.qnNotesEditor) {
-      if (window.flashSaved) flashSaved('These notes can\u2019t be edited.', true, 3000);
-      return;
-    }
-    btn.disabled = true;
-    try {
-      const r = await fetch('/api/slides/to-notes', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ folder: folder(), slide: s.n }),
-      });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok || !d.name) throw new Error(d.error || 'Could not add the slide.');
-      // Open the Notes tab in edit mode with the slide at the end
-      const notesBtn = [...document.querySelectorAll('.tab-btn')].find(b => b.textContent.trim() === 'Notes');
-      if (typeof switchTab === 'function') switchTab('notes', notesBtn);
-      if (!qnNotesEditor.isOpen()) qnStartEditNotes();
-      qnNotesEditor.addImage(d.name);
-      if (window.flashSaved) flashSaved('Slide added at the end. Use the \u2191 \u2193 arrows to move it, then Save notes.', false, 4500);
-    } catch (e) {
-      if (window.flashSaved) flashSaved(e.message, true, 4000);
-    } finally {
-      btn.disabled = false;
-    }
-  }
+
 
   window.qnSlides = { show, render, _cardsBySlide: cardsBySlide };
 })();
