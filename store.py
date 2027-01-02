@@ -10,15 +10,18 @@ Files
 classes.json        the student's classes (name, colour, meeting pattern)
 card_progress.json  per-card mastery state, keyed by lecture folder
 cram_cache.json     generated cram question pools, keyed by class
+review.json         missed questions and their spaced-review schedule, by lecture folder
 
 lecture_history.json is owned by app.py and only extended here.
 """
 
 import json
 import os
+import shutil
 import tempfile
+import threading
 import uuid
-from datetime import datetime
+from datetime import datetime, date, timedelta
 
 DATA_DIR = os.path.join(os.path.expanduser("~"), "Documents", "Octis")
 os.makedirs(DATA_DIR, exist_ok=True)
@@ -26,6 +29,7 @@ os.makedirs(DATA_DIR, exist_ok=True)
 CLASSES_FILE  = os.path.join(DATA_DIR, "classes.json")
 PROGRESS_FILE = os.path.join(DATA_DIR, "card_progress.json")
 CRAM_FILE     = os.path.join(DATA_DIR, "cram_cache.json")
+REVIEW_FILE   = os.path.join(DATA_DIR, "review.json")
 
 # Assigned in order as classes are created. Chosen to stay distinguishable
 # under the common colour-vision deficiencies.
@@ -227,3 +231,181 @@ def merge_cram(class_id, new_questions, new_folders):
     questions = existing.get("questions", []) + new_questions
     folders   = list(dict.fromkeys(existing.get("lectures", []) + new_folders))
     save_cram(class_id, questions, folders)
+
+
+# ── spaced review of missed questions ─────────────────────────
+#
+# Every question a student gets wrong (test, flashcards, Weak Spots)
+# goes on the lecture's review list, keyed by the ORIGINAL question text.
+#
+#   stage 1  just missed        -> ask the SAME question again (lock it in)
+#   stage 2  re-locked          -> tomorrow, a NEW question on the same idea
+#   stage 3  one new version right -> 3 days later, another new version
+#   mastered: new versions answered right on 2 different days
+#
+# Re-asking the exact question mostly tests recognition. A fresh version
+# tests the idea itself, and spacing the reviews out is what makes it stick.
+
+FIRST_GAP_DAYS  = 1
+SECOND_GAP_DAYS = 3
+WINS_TO_MASTER  = 2
+
+
+def _today():
+    return date.today()
+
+
+def _day(d):
+    return d.isoformat()
+
+
+# One lock for review.json: answers can arrive a split second apart, and
+# without it two saves could each miss the other's change.
+_review_lock = threading.RLock()
+
+MAX_TEXT     = 2000   # longest question/answer text kept
+MAX_VERSIONS = 20     # how many past "new versions" we remember
+
+
+def _load_review_all():
+    """The whole review file as a dict. A broken file is kept as
+    review.json.broken (so nothing is silently lost) and we start fresh."""
+    if not os.path.exists(REVIEW_FILE):
+        return {}
+    try:
+        with open(REVIEW_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception:
+        data = None
+    if isinstance(data, dict):
+        return {k: v for k, v in data.items() if isinstance(v, dict)}
+    try:
+        shutil.copyfile(REVIEW_FILE, REVIEW_FILE + ".broken")
+    except Exception:
+        pass
+    return {}
+
+
+def _clean_question(q):
+    """Keep only the fields a question needs, with sane sizes."""
+    if not isinstance(q, dict):
+        return {}
+    out = {}
+    for k in ("type", "question", "model_answer", "answer", "explanation"):
+        v = q.get(k)
+        if isinstance(v, str):
+            out[k] = v[:MAX_TEXT]
+    if isinstance(q.get("choices"), list):
+        out["choices"] = [str(c)[:MAX_TEXT] for c in q["choices"][:8]]
+    if isinstance(q.get("correct_index"), int):
+        out["correct_index"] = q["correct_index"]
+    if isinstance(q.get("correct_answer"), bool):
+        out["correct_answer"] = q["correct_answer"]
+    return out
+
+
+def load_review(folder):
+    with _review_lock:
+        return _load_review_all().get(folder, {})
+
+
+def review_miss(folder, question, key=None):
+    """question: the question dict that was answered wrong."""
+    question = _clean_question(question)
+    key = (key or question.get("question") or "").strip()[:MAX_TEXT]
+    if not key:
+        return None
+    with _review_lock:
+        return _review_miss(folder, question, key)
+
+
+def _review_miss(folder, question, key):
+    everything = _load_review_all()
+    lecture    = everything.setdefault(folder, {})
+    item = lecture.get(key) or {
+        "key": key, "question": question, "misses": 0, "versions": [],
+        "created": datetime.now().isoformat(timespec="seconds"),
+    }
+    item.update({
+        "stage":    1,
+        "retry":    question,        # the exact one they missed, asked again
+        "variant":  None,
+        "win_days": [],
+        "next_due": _day(_today()),
+        "mastered": False,
+        "misses":   item.get("misses", 0) + 1,
+        "last_seen": datetime.now().isoformat(timespec="seconds"),
+    })
+    lecture[key] = item
+    _save(REVIEW_FILE, everything)
+    return item
+
+
+def review_right(folder, key, kind):
+    """
+    kind: "retry"   - the same question asked again in the review box
+          "variant" - a new version of the idea
+          "other"   - the original answered right elsewhere (test retake,
+                      flashcards, Weak Spots)
+    Does nothing for questions that are not on the review list.
+    """
+    with _review_lock:
+        return _review_right(folder, key, kind)
+
+
+def _review_right(folder, key, kind):
+    everything = _load_review_all()
+    lecture    = everything.get(folder, {})
+    item       = lecture.get(str(key or "").strip()[:MAX_TEXT])
+    if not item or item.get("mastered"):
+        return item
+
+    today = _today()
+    stage = item.get("stage", 1)
+    if stage == 1 and kind in ("retry", "other"):
+        item["stage"]    = 2
+        item["next_due"] = _day(today + timedelta(days=FIRST_GAP_DAYS))
+        item["variant"]  = None
+    elif stage >= 2 and kind == "variant":
+        wins = item.setdefault("win_days", [])
+        if _day(today) not in wins:
+            wins.append(_day(today))
+        item["variant"] = None          # next time, yet another new version
+        if len(wins) >= WINS_TO_MASTER:
+            item["mastered"] = True
+            item["next_due"] = None
+        else:
+            item["stage"]    = 3
+            item["next_due"] = _day(today + timedelta(days=SECOND_GAP_DAYS))
+    item["last_seen"] = datetime.now().isoformat(timespec="seconds")
+    _save(REVIEW_FILE, everything)
+    return item
+
+
+def review_set_variant(folder, key, question):
+    question = _clean_question(question)
+    with _review_lock:
+        everything = _load_review_all()
+        item       = everything.get(folder, {}).get(str(key or "").strip()[:MAX_TEXT])
+        if not item:
+            return None
+        item["variant"] = question
+        versions = item.setdefault("versions", [])
+        versions.append(question.get("question", ""))
+        del versions[:-MAX_VERSIONS]
+        _save(REVIEW_FILE, everything)
+        return item
+
+
+def review_due_counts(folders):
+    """{folder: number of review items due today or earlier} for these lectures."""
+    with _review_lock:
+        everything = _load_review_all()
+    today = _day(_today())
+    out = {}
+    for f in folders:
+        n = sum(1 for it in everything.get(f, {}).values()
+                if isinstance(it, dict) and not it.get("mastered") and it.get("next_due") and it["next_due"] <= today)
+        if n:
+            out[f] = n
+    return out

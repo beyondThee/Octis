@@ -1313,6 +1313,7 @@
     background: var(--card); border: 1px solid var(--border); border-radius: 12px;
     padding: 12px 14px; max-height: 38vh; overflow-y: auto;
   }
+  .share-preview.notes-view { white-space: normal; }
   .share-footer { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 14px; }
   .share-reason { display: block; font-size: 14px; color: var(--text); padding: 6px 0; cursor: pointer; }
   #shareOverlay .settings-sheet { max-width: 560px; }
@@ -1467,6 +1468,236 @@
 
   .tab-content.active { display: block; }
 
+  /* ── Spaced review (static/review.js) ── */
+  .notes-view .rv-item { margin: 10px 0; }
+  .notes-view .rv-status { font-size: 13px; margin: 2px 0 6px; opacity: 0.85; }
+  .notes-view .rv-due .rv-status, .notes-view .rv-now .rv-status { font-weight: 700; opacity: 1; }
+  .notes-view .rv-btn {
+    font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 600; cursor: pointer;
+    padding: 6px 14px; border-radius: 999px; border: 1px solid #D85A30;
+    background: #fff; color: #B3401A; margin-right: 6px;
+  }
+  .notes-view .rv-now .rv-btn, .notes-view .rv-due .rv-btn { background: #D85A30; color: #fff; }
+  .notes-view .rv-later .rv-btn { border-color: #e6b3a3; color: #8a4a35; }
+  .notes-view .rv-btn:disabled { opacity: 0.6; cursor: default; }
+  [data-theme="dark"] .notes-view .rv-btn { background: transparent; color: #FFB59C; }
+  .notes-view .rv-quiz {
+    margin-top: 8px; padding: 12px 14px; border-radius: 10px; background: var(--card); color: var(--text);
+    border: 1px solid var(--border);
+  }
+  .notes-view .rv-q { font-weight: 600; margin-bottom: 8px; }
+  .notes-view .rv-choices { display: flex; flex-direction: column; gap: 6px; }
+  .notes-view .rv-tf { flex-direction: row; }
+  .notes-view .rv-choice {
+    text-align: left; font-family: 'DM Sans', sans-serif; font-size: 14px; cursor: pointer;
+    padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); color: var(--text);
+  }
+  .notes-view .rv-tf .rv-choice { flex: 1; text-align: center; font-weight: 600; }
+  .notes-view .rv-choice:hover:not(:disabled) { border-color: var(--blue); }
+  .notes-view .rv-choice.is-right { background: #E3F4EC; border-color: #1D9E75; color: #0F5A42; }
+  .notes-view .rv-choice.is-wrong { background: #FBE4E4; border-color: #A32D2D; color: #7a1f1f; }
+  .notes-view .rv-input {
+    width: 100%; min-height: 70px; box-sizing: border-box; padding: 10px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--card); color: var(--text);
+    font-family: 'DM Sans', sans-serif; font-size: 14px; margin-bottom: 8px; resize: vertical;
+  }
+  .notes-view .rv-feedback { margin-top: 10px; font-size: 14px; }
+  .notes-view .rv-feedback.is-right b { color: #1D9E75; }
+  .notes-view .rv-feedback.is-wrong b { color: #A32D2D; }
+  .notes-view .rv-feedback .rv-btn { margin-top: 8px; }
+  .notes-view .rv-feedback.is-partial b { color: #B26A00; }
+  .notes-view .rv-grade { display: flex; align-items: baseline; gap: 8px; font-size: 15px; }
+  .notes-view .rv-score { font-weight: 700; font-size: 13px; padding: 2px 8px; border-radius: 999px; background: var(--card); border: 1px solid var(--border); }
+  .notes-view .rv-fb-text { margin: 6px 0 8px; line-height: 1.5; }
+  .notes-view .rv-note { margin: 6px 0; font-size: 13px; color: var(--text-muted, #666); }
+  .notes-view .rv-self { margin-top: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 600; }
+  .notes-view .rv-err { color: #A32D2D; font-size: 13px; }
+  .notes-view .nv-missed-top { margin-top: 12px; }
+  /* "To review today": one slim button between the list tabs and Cram */
+  #reviewDueSlot { position: relative; margin-right: 12px; flex: 0 1 auto; min-width: 0; }
+  #reviewDueSlot:empty { display: none; }
+  .rd-pill { display: flex; align-items: center; gap: 8px; height: 42px; max-width: min(420px, 100%); padding: 0 16px; border-radius: 13px;
+             font-family: 'DM Sans', sans-serif; font-size: 15px; font-weight: 600; cursor: pointer;
+             border: 1px solid #F3B9A5; background: #FFF1EC; color: #9a3412; white-space: nowrap; }
+  [data-theme="dark"] .rd-pill { background: #3b2018; border-color: #6b3424; color: #F7DED5; }
+  .rd-pill:hover { border-color: #D85A30; }
+  .rd-pill .rd-n { background: #D85A30; color: #fff; border-radius: 999px; padding: 1px 9px; font-size: 13px; }
+  .rd-pill .rd-name { overflow: hidden; text-overflow: ellipsis; font-weight: 500; opacity: 0.85; }
+  .rd-menu { position: absolute; right: 0; top: 52px; z-index: 40; min-width: 260px; max-width: 380px; padding: 6px;
+             background: var(--card); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.18); }
+  .rd-menu .rd-lec { display: flex; justify-content: space-between; gap: 10px; width: 100%; text-align: left; padding: 9px 10px;
+                     border: none; background: transparent; color: var(--text); border-radius: 8px; cursor: pointer;
+                     font-family: 'DM Sans', sans-serif; font-size: 14px; }
+  .rd-menu .rd-lec:hover { background: var(--blue-light); }
+  .rd-menu .rd-lec span { color: #D85A30; font-weight: 700; }
+  .rd-menu .rd-sub { font-size: 12px; color: var(--muted); padding: 4px 10px 6px; }
+  /* Home: no empty space under the record card when nothing is running */
+  .progress-wrap:not(.visible) { height: 0; margin: 0; }
+  .status-text:empty { display: none; }
+  .history-section { margin-top: 18px; }
+
+  /* ── Print / Save PDF (static/print_pack.js) ── */
+  #results-screen { position: relative; }
+  .print-pack-btn {
+    position: absolute; right: 0; top: 56px;
+    font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 600;
+    padding: 7px 14px; border-radius: 10px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--card); color: var(--text);
+  }
+  .print-pack-btn::before { content: '\1F5A8\FE0E  '; }
+  .print-pack-btn:hover { border-color: var(--blue); color: var(--blue); }
+  #printPackModal {
+    display: none; position: fixed; inset: 0; z-index: 2000;
+    background: rgba(20, 20, 40, 0.45); align-items: center; justify-content: center;
+  }
+  #printPackModal .pp-card {
+    width: 420px; max-width: calc(100vw - 32px); max-height: calc(100vh - 40px); overflow-y: auto;
+    background: var(--card); color: var(--text); border-radius: 18px; padding: 22px 24px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.25); font-family: 'DM Sans', sans-serif;
+  }
+  #printPackModal .pp-title { font-family: 'DM Serif Display', serif; font-size: 22px; }
+  #printPackModal .pp-sub { font-size: 13px; color: var(--muted); margin: 2px 0 12px; }
+  #printPackModal .pp-row {
+    display: flex; gap: 12px; align-items: flex-start; padding: 8px 4px; cursor: pointer; font-size: 14px;
+  }
+  #printPackModal .pp-row input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--blue); }
+  #printPackModal .pp-row small { display: block; color: var(--muted); font-size: 12.5px; }
+  #printPackModal .pp-row.is-off { opacity: 0.5; cursor: not-allowed; }
+  #printPackModal .pp-sep { border-top: 1px solid var(--border); margin: 8px 0; }
+  #printPackModal .pp-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+  #printPackModal .pp-btns button {
+    font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 600;
+    padding: 10px 16px; border-radius: 10px; cursor: pointer; border: 1px solid var(--border);
+    background: transparent; color: var(--text);
+  }
+  #printPackModal .pp-btns .pp-pdf { background: var(--blue); border-color: var(--blue); color: #fff; }
+  #printPackModal .pp-msg { font-size: 13px; color: var(--muted); margin-top: 10px; min-height: 18px; }
+
+  /* ── Notes tab: formatted study view (static/notes_view.js) ── */
+  #tab-notes.notes-view { white-space: normal; padding-top: 0; color: var(--text); }
+  .notes-view .nv-toolbar {
+    position: sticky; top: 0; z-index: 2;
+    display: flex; align-items: flex-start; gap: 10px;
+    margin: 0 -24px 6px; padding: 12px 24px 10px;
+    background: var(--card); border-bottom: 1px solid var(--border);
+  }
+  .notes-view .nv-jump { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; flex: 1; }
+  .notes-view .nv-jump-label {
+    font-size: 11px; font-weight: 700; letter-spacing: 0.06em;
+    text-transform: uppercase; color: var(--muted); margin-right: 2px;
+  }
+  .notes-view .nv-chip, .notes-view .nv-fold-all {
+    font-family: 'DM Sans', sans-serif; font-size: 12.5px; line-height: 1.3;
+    padding: 5px 11px; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--border); background: transparent; color: var(--text-sub);
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+  }
+  .notes-view .nv-chip:hover { background: var(--blue-light); color: var(--blue); border-color: var(--blue); }
+  .notes-view .nv-fold-all { white-space: nowrap; color: var(--muted); }
+  .notes-view .nv-fold-all:hover { color: var(--blue); }
+  .notes-view .nv-section { border-bottom: 1px solid var(--border); }
+  .notes-view .nv-section:last-child { border-bottom: none; }
+  .notes-view .nv-section > summary {
+    list-style: none; cursor: pointer; display: flex; align-items: center; gap: 12px;
+    padding: 16px 0 12px;
+    font-family: 'DM Serif Display', serif; font-size: 20px; line-height: 1.3; color: var(--text);
+  }
+  .notes-view .nv-section > summary::-webkit-details-marker { display: none; }
+  .notes-view .nv-section > summary::after {
+    content: '\25BE'; margin-left: auto; font-size: 14px; color: var(--muted);
+    transition: transform 0.2s;
+  }
+  .notes-view .nv-section:not([open]) > summary::after { transform: rotate(-90deg); }
+  .notes-view .nv-num {
+    flex: 0 0 auto; width: 26px; height: 26px; border-radius: 8px;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--blue-light); color: var(--blue);
+    font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 700;
+  }
+  .notes-view .nv-body { padding: 0 4px 14px 38px; font-size: 15px; line-height: 1.75; }
+  .notes-view .nv-intro { padding-left: 0; padding-top: 8px; }
+  .notes-view .nv-body p { margin: 0 0 10px; }
+  .notes-view .nv-body ul, .notes-view .nv-body ol { margin: 0 0 10px; padding-left: 20px; }
+  .notes-view .nv-body li { margin: 3px 0; }
+  .notes-view .nv-body li::marker { color: var(--blue); }
+  .notes-view .nv-body strong { color: var(--text); font-weight: 700; }
+  .notes-view .nv-body code {
+    font-size: 13px; padding: 1px 5px; border-radius: 5px; background: var(--blue-light);
+  }
+  .notes-view .nv-sub {
+    margin: 14px 0 6px; font-family: 'DM Sans', sans-serif;
+    font-size: 15px; font-weight: 700; color: var(--text);
+  }
+  .notes-view .nv-know {
+    margin: 12px 0; padding: 12px 16px 4px; border-radius: 12px;
+    background: #FFF7E0; border-left: 4px solid #F2B705; color: #3A3000;
+  }
+  [data-theme="dark"] .notes-view .nv-know {
+    background: #3a3214; color: #F5EBC8;
+  }
+  .notes-view .nv-know strong { color: inherit; }
+  .notes-view .nv-know-label, .notes-view .nv-quiz-label {
+    font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+    margin-bottom: 4px; opacity: 0.75;
+  }
+  .notes-view .nv-quiz {
+    margin: 12px 0; padding: 12px 16px; border-radius: 12px;
+    background: var(--blue-light); border-left: 4px solid var(--blue);
+  }
+  .notes-view .nv-quiz-label { color: var(--blue); opacity: 1; }
+  .notes-view .nv-q { font-weight: 600; color: var(--text); margin-bottom: 6px; }
+  .notes-view .nv-a > summary {
+    display: inline-block; cursor: pointer; list-style: none;
+    font-size: 13px; font-weight: 600; color: var(--blue);
+    padding: 4px 12px; border: 1px solid var(--blue); border-radius: 999px;
+  }
+  .notes-view .nv-a > summary::-webkit-details-marker { display: none; }
+  .notes-view .nv-a[open] > summary { margin-bottom: 8px; }
+  .notes-view .nv-a .nv-hide, .notes-view .nv-a[open] .nv-show { display: none; }
+  .notes-view .nv-a[open] .nv-hide { display: inline; }
+  .notes-view .nv-find {
+    float: right; margin: 0 0 8px 12px;
+    font-family: 'DM Sans', sans-serif; font-size: 12.5px; color: var(--muted);
+    padding: 4px 11px; border-radius: 999px; border: 1px solid var(--border);
+    background: transparent; cursor: pointer;
+  }
+  .notes-view .nv-find::before { content: '\1F50E\FE0E  '; }
+  .notes-view .nv-find:hover { color: var(--blue); border-color: var(--blue); }
+  #tab-transcript .tr-hit {
+    background: #FFE98A; color: #1A1A2E; border-radius: 4px; padding: 1px 2px;
+    box-shadow: 0 0 0 3px #FFE98A;
+  }
+  .notes-view .nv-weak {
+    font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 700;
+    color: #B3401A; background: #FDECE6; border: 1px solid #F3B9A5;
+    padding: 3px 10px; border-radius: 999px; white-space: nowrap;
+  }
+  [data-theme="dark"] .notes-view .nv-weak { color: #FFB59C; background: #3b2018; border-color: #6b3424; }
+  .notes-view .nv-weak { cursor: pointer; }
+  .notes-view .nv-missed {
+    clear: both; margin: 4px 0 12px; padding: 10px 16px; border-radius: 12px;
+    background: #FDECE6; border-left: 4px solid #D85A30; color: #3a1a10;
+  }
+  [data-theme="dark"] .notes-view .nv-missed { background: #3b2018; color: #F7DED5; }
+  .notes-view .nv-missed-label {
+    font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+    color: #B3401A; margin-bottom: 4px;
+  }
+  [data-theme="dark"] .notes-view .nv-missed-label { color: #FFB59C; }
+  .notes-view .nv-missed ul { margin: 0; padding-left: 18px; }
+  .notes-view .nv-missed li { margin: 6px 0; }
+  .notes-view .nv-missed li::marker { color: #D85A30; }
+  .notes-view .nv-missed-q { font-weight: 600; }
+  .notes-view .nv-missed-a { font-size: 14px; }
+  .notes-view .nv-missed-a span { font-weight: 700; }
+  .notes-view .nv-chip.is-weak::before {
+    content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+    background: #D85A30; margin-right: 6px; vertical-align: 1px;
+  }
+  .notes-view h5.nv-sub {
+    font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted);
+  }
+
   /* ── Scrollbar styling ────────────────────────────────────── */
   ::-webkit-scrollbar { width: 6px; }
   ::-webkit-scrollbar-track { background: transparent; }
@@ -1535,6 +1766,256 @@
   @keyframes qnUpFade { from { opacity: 0; } to { opacity: 1; } }
   @keyframes qnUpPop  { from { opacity: 0; transform: translateY(12px) scale(.96); } to { opacity: 1; transform: none; } }
   @keyframes qnUpSpin { to { transform: rotate(360deg); } }
+
+  /* ── Notes tab: pictures + Edit notes (static/notes_edit.js) ── */
+  .notes-view .nv-editbar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 12px 0 4px;
+  }
+  .notes-view .nv-edit-btn, .notes-view .ne-bar button, .notes-view .ne-add, .notes-view .ne-undo button {
+    font-family: 'DM Sans', sans-serif; font-size: 13.5px; font-weight: 600; line-height: 1.2;
+    padding: 7px 13px; border-radius: 10px; cursor: pointer;
+    border: 1px solid var(--border); background: transparent; color: var(--text);
+  }
+  .notes-view .nv-edit-btn:hover, .notes-view .ne-bar button:hover, .notes-view .ne-add:hover { border-color: var(--blue); color: var(--blue); }
+  .notes-view .nv-edit-hint { font-size: 12.5px; color: var(--muted); }
+  .notes-view .nv-img { margin: 12px 0; text-align: center; }
+  .notes-view .nv-img img {
+    max-width: 100%; max-height: 420px; border-radius: 10px; border: 1px solid var(--border);
+    cursor: zoom-in; background: #fff;
+  }
+  .notes-view .nv-img.is-missing { font-size: 13px; color: var(--muted); font-style: italic; }
+  .nv-lightbox {
+    position: fixed; inset: 0; z-index: 1000; background: rgba(10,10,20,0.85);
+    display: flex; align-items: center; justify-content: center; cursor: zoom-out; padding: 24px;
+  }
+  .nv-lightbox img { max-width: 100%; max-height: 100%; border-radius: 8px; background: #fff; }
+
+  .notes-view .ne-bar {
+    position: sticky; top: 0; z-index: 3;
+    display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+    margin: 0 -24px; padding: 12px 24px 10px;
+    background: var(--card); border-bottom: 1px solid var(--border);
+  }
+  .notes-view .ne-tools, .notes-view .ne-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .notes-view .ne-bar .ne-save { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .notes-view .ne-bar .ne-save:hover { color: #fff; opacity: 0.9; }
+  .notes-view .ne-bar .ne-save:disabled { opacity: 0.6; cursor: default; }
+  .notes-view .ne-tip { font-size: 13px; color: var(--muted); margin: 10px 0 8px; line-height: 1.5; }
+  .notes-view .ne-rows { padding-bottom: 8px; }
+  .notes-view .ne-wrap.is-drop .ne-rows { outline: 2px dashed var(--blue); outline-offset: 4px; border-radius: 8px; }
+  .notes-view .ne-row {
+    position: relative; display: flex; align-items: flex-start; gap: 6px;
+    padding: 3px 30px 3px 6px; margin: 1px 0; border-radius: 8px;
+    border: 1px solid transparent;
+  }
+  .notes-view .ne-row:hover { background: var(--blue-light); }
+  .notes-view .ne-row.is-focus { border-color: var(--blue); background: transparent; }
+  .notes-view .ne-row:focus { outline: none; }
+  .notes-view .ne-text {
+    flex: 1; min-width: 0; outline: none; font-size: 15.5px; line-height: 1.7;
+    white-space: pre-wrap; word-break: break-word; cursor: text;
+  }
+  .notes-view .ne-text:empty::before { content: attr(data-ph); color: var(--muted); }
+  .notes-view .ne-mark { flex: none; width: 0; }
+  .notes-view .ne-row[data-kind="li"] .ne-mark { width: 16px; text-align: center; line-height: 1.7; font-size: 15.5px; }
+  .notes-view .ne-row[data-kind="li"] .ne-mark::before { content: '\2022'; color: var(--blue); font-weight: 700; }
+  .notes-view .ne-row[data-kind="li"][data-ordered="1"] .ne-mark::before { content: '#'; font-weight: 600; }
+  .notes-view .ne-row[data-depth="1"] { margin-left: 24px; }
+  .notes-view .ne-row[data-depth="2"] { margin-left: 48px; }
+  .notes-view .ne-row[data-depth="3"] { margin-left: 72px; }
+  .notes-view .ne-row.is-h1 { margin-top: 14px; }
+  .notes-view .ne-row.is-h1 .ne-text { font-family: 'DM Serif Display', serif; font-size: 21px; line-height: 1.35; }
+  .notes-view .ne-row.is-h2 { margin-top: 6px; }
+  .notes-view .ne-row.is-h2 .ne-text { font-weight: 700; font-size: 16.5px; }
+  .notes-view .ne-del {
+    position: absolute; right: 4px; top: 4px; width: 22px; height: 22px; padding: 0;
+    border: none; border-radius: 6px; background: transparent; color: var(--muted);
+    font-size: 18px; line-height: 20px; cursor: pointer; opacity: 0;
+  }
+  .notes-view .ne-row:hover .ne-del, .notes-view .ne-row.is-focus .ne-del { opacity: 1; }
+  .notes-view .ne-del:hover { background: #FBE4E4; color: #A32D2D; }
+  .notes-view .ne-pic { flex: 1; text-align: center; padding: 6px 0; }
+  .notes-view .ne-pic img { max-width: 100%; max-height: 320px; border-radius: 8px; border: 1px solid var(--border); background: #fff; }
+  .notes-view .ne-pic-wait { display: none; font-size: 13px; color: var(--muted); }
+  .notes-view .ne-row.is-pending img { display: none; }
+  .notes-view .ne-row.is-pending .ne-pic-wait { display: inline-block; padding: 18px; }
+  .notes-view .ne-row.is-missing .ne-pic::after { content: 'Picture not found on this computer'; font-size: 13px; color: var(--muted); }
+  .notes-view .ne-row.is-missing img { display: none; }
+  .notes-view .ne-add { margin-top: 6px; color: var(--muted); border-style: dashed; }
+  .notes-view .ne-undo {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    margin: 10px 0 0; padding: 10px 14px; border-radius: 10px;
+    background: #E3F4EC; color: #0F5A42; font-size: 14px;
+  }
+  [data-theme="dark"] .notes-view .ne-undo { background: #173b30; color: #bfeedd; }
+  .notes-view .ne-undo button { padding: 5px 11px; color: inherit; border-color: currentColor; }
+
+  /* ── Slides tab (static/slides_view.js) ── */
+  #tab-slides { white-space: normal; color: var(--text); }
+  .sl-wait { padding: 30px; text-align: center; color: var(--muted); }
+  .sl-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14.5px; margin-bottom: 6px; }
+  .sl-jump { margin-left: auto; font-size: 13px; color: var(--muted); }
+  .sl-go { margin-left: 6px; font-family: 'DM Sans', sans-serif; font-size: 13px; padding: 5px 8px; border-radius: 8px;
+           border: 1px solid var(--border); background: var(--card); color: var(--text); max-width: 260px; }
+  .sl-note { font-size: 13px; color: var(--muted); background: var(--blue-light); padding: 8px 12px; border-radius: 10px; margin: 6px 0 4px; }
+  .sl-slide { padding: 18px 0; border-bottom: 1px solid var(--border); }
+  .sl-slide:last-child { border-bottom: none; }
+  .sl-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .sl-num { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; border-radius: 8px;
+            background: var(--blue-light); color: var(--blue); font-weight: 700; font-size: 13px; }
+  .sl-title { font-family: 'DM Serif Display', serif; font-size: 19px; line-height: 1.3; }
+  .sl-img img { display: block; width: 100%; max-width: 900px; margin: 0 auto; border-radius: 10px; border: 1px solid var(--border);
+                background: #fff; cursor: zoom-in; box-shadow: 0 2px 10px rgba(0,0,0,0.06); }
+  .sl-text { padding: 14px 18px; border: 1px solid var(--border); border-radius: 10px; line-height: 1.7; }
+  .sl-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin: 12px 0 4px; }
+  .sl-actions button, .dg-deck button, .dg-modal button {
+    font-family: 'DM Sans', sans-serif; font-size: 13.5px; font-weight: 600; line-height: 1.2;
+    padding: 8px 14px; border-radius: 10px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--card); color: var(--text);
+  }
+  .sl-actions button:hover, .dg-deck button:hover, .dg-modal button:hover { border-color: var(--blue); color: var(--blue); }
+  .sl-actions button:disabled, .dg-modal button:disabled { opacity: 0.6; cursor: default; }
+  .sl-actions .is-main, .dg-modal .is-main, .dg-modal .dg-save, .dg-modal .dg-got, .dg-modal .dg-show, .dg-deck .dg-study-all {
+    background: var(--blue); border-color: var(--blue); color: #fff; }
+  .sl-actions .is-main:hover, .dg-modal .is-main:hover, .dg-modal .dg-save:hover, .dg-modal .dg-got:hover,
+  .dg-modal .dg-show:hover, .dg-deck .dg-study-all:hover { color: #fff; opacity: 0.92; }
+  .sl-notes { margin: 12px auto 0; max-width: 900px; padding: 12px 16px; border-radius: 10px; background: #FFF7E0;
+              border-left: 4px solid #F2B705; font-size: 14.5px; line-height: 1.6; color: #3d3200; }
+  [data-theme="dark"] .sl-notes { background: #3a3218; color: #f3e6b3; }
+  .sl-label { font-size: 11px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; opacity: 0.75; margin-bottom: 3px; }
+  .sl-cards { max-width: 900px; margin: 10px auto 0; }
+  .sl-cards summary { cursor: pointer; font-weight: 600; font-size: 14px; color: var(--blue); padding: 6px 0; }
+  .sl-fc { display: block; width: 100%; text-align: left; margin: 6px 0; padding: 12px 14px; border-radius: 10px;
+           border: 1px solid var(--border); background: var(--card); color: var(--text); cursor: pointer;
+           font-family: 'DM Sans', sans-serif; font-size: 14.5px; line-height: 1.5; }
+  .sl-fc-q { font-weight: 600; display: block; }
+  .sl-fc-a { display: none; margin-top: 6px; color: #0F5A42; }
+  [data-theme="dark"] .sl-fc-a { color: #8fe3c2; }
+  .sl-fc-hint { display: block; font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .sl-fc.is-flipped .sl-fc-a { display: block; }
+  .sl-fc.is-flipped .sl-fc-hint { display: none; }
+
+  /* ── Diagram cards (static/diagrams.js) ── */
+  .dg-deck { border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; margin-bottom: 14px; white-space: normal; line-height: 1.4; }
+  .dg-deck-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--text); font-size: 15px; }
+  .dg-deck-sub { display: block; font-size: 13px; color: var(--muted); font-weight: 400; }
+  .dg-thumbs { display: flex; gap: 10px; overflow-x: auto; padding: 12px 0 2px; }
+  .dg-thumb { flex: none; width: 180px; border: 1px solid var(--border); border-radius: 12px; padding: 8px; background: var(--card); }
+  .dg-thumb img { width: 100%; height: 100px; object-fit: contain; background: #fff; border-radius: 8px; }
+  .dg-thumb-t { font-size: 13px; font-weight: 600; color: var(--text); margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dg-thumb-n { font-size: 12px; color: var(--muted); }
+  .dg-thumb-b { display: flex; gap: 6px; margin-top: 6px; }
+  .dg-thumb-b button { flex: 1; padding: 6px 8px !important; }
+  .dg-new small { font-weight: 400; font-size: 12px; }
+  body.dg-open { overflow: hidden; }
+  .dg-modal { position: fixed; inset: 0; z-index: 950; background: rgba(15,15,30,0.55); display: flex; align-items: center; justify-content: center; padding: 18px; }
+  .dg-card { background: var(--card); color: var(--text); border-radius: 18px; width: min(1180px, 100%); max-height: 100%; overflow: auto;
+             padding: 16px 20px 18px; box-shadow: 0 20px 60px rgba(0,0,0,0.3); font-family: 'DM Sans', sans-serif; line-height: 1.45; }
+  .dg-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .dg-h { font-family: 'DM Serif Display', serif; font-size: 21px; flex: 1; }
+  .dg-title { flex: 1; font-family: 'DM Serif Display', serif; font-size: 20px; border: none; border-bottom: 1px dashed var(--border);
+              background: transparent; color: var(--text); padding: 4px 2px; outline: none; }
+  .dg-modal .dg-x { border: none !important; font-size: 24px !important; padding: 2px 10px !important; color: var(--muted) !important; background: transparent !important; }
+  .dg-tip { font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+  .dg-body { display: flex; gap: 16px; align-items: flex-start; }
+  .dg-stage { position: relative; display: inline-block; line-height: 0; user-select: none; }
+  .dg-edit .dg-stage { flex: 1; min-width: 0; cursor: crosshair; }
+  .dg-stage img { width: 100%; max-height: 66vh; object-fit: contain; border-radius: 8px; border: 1px solid var(--border); background: #fff; }
+  .dg-layer { position: absolute; inset: 0; }
+  .dg-box { position: absolute; border: 2px solid #5B52E0; background: rgba(91,82,224,0.18); border-radius: 4px; box-sizing: border-box; cursor: pointer; }
+  .dg-box span { position: absolute; top: -10px; left: -10px; min-width: 20px; height: 20px; border-radius: 10px; background: #5B52E0; color: #fff;
+                 font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; padding: 0 4px; }
+  .dg-box.is-empty { border-style: dashed; }
+  .dg-box.is-sel { border-color: #D85A30; background: rgba(216,90,48,0.2); }
+  .dg-box.is-sel span { background: #D85A30; }
+  .dg-box.is-ghost { border-style: dashed; pointer-events: none; }
+  .dg-side { width: 300px; flex: none; display: flex; flex-direction: column; gap: 8px; }
+  .dg-list { display: flex; flex-direction: column; gap: 6px; max-height: 56vh; overflow: auto; }
+  .dg-item { display: flex; align-items: center; gap: 6px; padding: 4px; border-radius: 8px; border: 1px solid transparent; }
+  .dg-item.is-sel { border-color: #D85A30; }
+  .dg-n { min-width: 22px; height: 22px; border-radius: 11px; background: #5B52E0; color: #fff; font-size: 12px; font-weight: 700; text-align: center; line-height: 22px; }
+  .dg-item input, .dg-type { flex: 1; min-width: 0; font-family: 'DM Sans', sans-serif; font-size: 14px; padding: 7px 9px; border-radius: 8px;
+                              border: 1px solid var(--border); background: var(--card); color: var(--text); outline: none; }
+  .dg-item input:focus, .dg-type:focus { border-color: var(--blue); }
+  .dg-modal .dg-rm { padding: 2px 8px !important; border: none !important; font-size: 18px !important; color: var(--muted) !important; background: transparent !important; }
+  .dg-empty { font-size: 13px; color: var(--muted); line-height: 1.5; }
+  .dg-foot { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+  .dg-msg { flex: 1; font-size: 13px; color: var(--muted); text-align: right; }
+  .dg-modal .dg-del { color: #A32D2D !important; }
+  .dg-study .dg-card { width: min(1000px, 100%); }
+  .dg-mode { display: flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .dg-modal .dg-mode button { border: none !important; border-radius: 0 !important; padding: 6px 12px !important; }
+  .dg-modal .dg-mode button.on { background: var(--blue-light) !important; color: var(--blue) !important; }
+  .dg-prog { height: 5px; background: var(--border); border-radius: 3px; margin: 4px 0 10px; overflow: hidden; }
+  .dg-prog div { height: 100%; background: var(--blue); }
+  .dg-q { font-size: 17px; margin-bottom: 10px; }
+  .dg-study-stage, .dg-test-fig { display: block; width: fit-content; max-width: 100%; margin: 0 auto; }
+  .dg-study-stage img, .dg-test-fig img { width: auto; max-width: 100%; max-height: 58vh; display: block; }
+  .dg-cover { background: #E9E7FB; border-color: #B9B3F2; cursor: default; }
+  [data-theme="dark"] .dg-cover { background: #3a3670; border-color: #6d64d8; }
+  .dg-cover.is-open { background: transparent; border-color: transparent; }
+  .dg-cover.is-ask { background: #FFE2D6; border: 3px solid #D85A30; animation: dg-pulse 1.4s ease-in-out infinite; }
+  .dg-cover.is-ask span { background: #D85A30; }
+  .dg-cover.is-shown { background: #E3F4EC; border-color: #1D9E75; animation: none; display: flex; align-items: center; justify-content: center; overflow: visible; }
+  .dg-lbl { position: static !important; background: #1D9E75 !important; color: #fff; white-space: nowrap; font-size: 13px !important;
+            padding: 3px 8px !important; height: auto !important; line-height: 1.3 !important; border-radius: 6px !important; }
+  @keyframes dg-pulse { 50% { box-shadow: 0 0 0 5px rgba(216,90,48,0.25); } }
+  .dg-answer, .dg-rate { display: flex; gap: 8px; margin-top: 12px; justify-content: center; flex-wrap: wrap; }
+  .dg-answer .dg-type { max-width: 460px; }
+  .dg-truth { text-align: center; font-size: 16px; margin-top: 12px; }
+  .dg-done { text-align: center; padding: 10px 0; font-size: 15px; }
+  .dg-done ul { text-align: left; display: inline-block; margin: 8px 0; }
+  .dg-score { font-family: 'DM Serif Display', serif; font-size: 44px; color: var(--blue); }
+  .dg-pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+  .dg-pick-grid button { display: flex; flex-direction: column; gap: 6px; padding: 8px !important; }
+  .dg-pick-grid img { width: 100%; height: 110px; object-fit: contain; background: #fff; border-radius: 6px; }
+  .dg-pick-grid .is-used { opacity: 0.7; }
+  .dg-test-fig { margin-bottom: 16px; }
+  .dg-test-fig img { max-height: 40vh; }
+  /* Notes editor: drag a picture to move it */
+  .notes-view .ne-grip { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-right: 18px; padding: 8px 6px;
+                         border-radius: 8px; color: var(--muted); cursor: grab; font-size: 18px; letter-spacing: -2px; line-height: 1;
+                         user-select: none; touch-action: none; border: 1px dashed transparent; }
+  .notes-view .ne-grip span { font-size: 11px; letter-spacing: 0; font-weight: 600; white-space: nowrap; }
+  .notes-view .ne-row:hover .ne-grip, .notes-view .ne-row.is-focus .ne-grip { border-color: var(--border); color: var(--blue); background: var(--blue-light); }
+  .notes-view .ne-row[data-kind="img"] .ne-pic { cursor: grab; touch-action: none; }
+  .notes-view .ne-wrap.is-moving, .notes-view .ne-wrap.is-moving * { cursor: grabbing !important; user-select: none; }
+  .notes-view .ne-row.is-dragging { opacity: 0.35; }
+  .notes-view .ne-row.is-moved { animation: ne-moved 0.7s ease; }
+  @keyframes ne-moved { from { background: var(--blue-light); } }
+  .notes-view .ne-drop-line { height: 4px; border-radius: 2px; background: var(--blue); margin: 3px 0; box-shadow: 0 0 0 3px rgba(91,82,224,0.18); }
+  /* Diagram cards: easy to find */
+  .dg-callout { display: flex; align-items: center; gap: 14px; margin-top: 12px; padding: 14px 16px; border-radius: 12px;
+                background: var(--blue-light); border: 1px solid rgba(91,82,224,0.25); }
+  .dg-callout-i { font-size: 28px; }
+  .dg-callout-t { flex: 1; font-size: 15px; color: var(--text); }
+  .dg-callout-t span { display: block; font-size: 14px; color: var(--text); opacity: 0.8; margin-top: 2px; }
+  .dg-deck .dg-callout .dg-new { flex: none; background: var(--blue) !important; color: #fff !important; border: none !important;
+                                 padding: 11px 18px !important; font-size: 15px !important; font-weight: 600 !important; border-radius: 10px !important; }
+  .dg-modal .dg-tip { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline; font-size: 15px; color: var(--text);
+                      background: var(--blue-light); border: 1px solid rgba(91,82,224,0.25); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; }
+  .dg-modal .dg-find { background: var(--blue) !important; color: #fff !important; border: none !important; font-size: 16px !important;
+                       font-weight: 700 !important; padding: 13px 14px !important; border-radius: 12px !important; box-shadow: 0 4px 14px rgba(91,82,224,0.3); }
+  .dg-modal .dg-find:disabled { opacity: 0.7; }
+  .dg-truth.is-right { color: #0F6E56; }
+  .dg-truth.is-wrong { color: #A32D2D; }
+  .dg-auto { font-size: 12px; color: var(--muted); text-align: center; margin-top: 6px; }
+  .notes-view .nv-img-cards { display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
+  .notes-view .nv-img-cards button { font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 600; padding: 8px 14px; border-radius: 10px;
+                                     border: 1px solid rgba(91,82,224,0.35); background: var(--blue-light); color: var(--blue); cursor: pointer; }
+  .notes-view .nv-img-cards .nv-cards-ed { background: transparent; color: var(--muted); border-color: var(--border); font-weight: 500; }
+  /* Textbook box: pictures */
+  .tb-pic-hint { font-size: 14px; color: var(--text); background: var(--blue-light); border-radius: 10px; padding: 9px 12px; margin-top: 8px; line-height: 1.5; }
+  .tb-pic-msg { font-size: 14px; margin-top: 6px; color: var(--muted); }
+  .tb-pic-msg:empty { display: none; }
+  .tb-pic-msg.is-ok { color: #0F6E56; }
+  .tb-pic-msg.is-err { color: #A32D2D; }
+  #textbookInput.is-reading { opacity: 0.7; }
+  .tb-pic-go { font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 600; padding: 3px 10px; margin: 0 4px; border-radius: 8px;
+               border: 1px solid var(--blue); background: transparent; color: var(--blue); cursor: pointer; }
+  .notes-view .nv-img.nv-flash img { box-shadow: 0 0 0 4px var(--blue); transition: box-shadow 0.3s; }
+  #textbookInput.is-drop { border-color: var(--blue) !important; box-shadow: 0 0 0 3px rgba(91,82,224,0.2); }
 </style>
 </head>
 <body>
@@ -1582,7 +2063,7 @@
   <div class="nav-logo">
     <img src="/static/icon.png" style="width:32px;height:32px;border-radius:10px;object-fit:cover;" alt="Octis"/>
   </div>
-  <span class="nav-title">Quick Notes <span id="versionLabel" style="font-size:11px;font-weight:400;color:var(--muted);vertical-align:middle;transition:opacity 0.3s;">v1.3.9</span></span>
+  <span class="nav-title">Quick Notes <span id="versionLabel" style="font-size:11px;font-weight:400;color:var(--muted);vertical-align:middle;transition:opacity 0.3s;">v1.4.0</span></span>
 
   <!-- Signed-in account + logout -->
   <span id="accountEmail" style="display:none;"></span>
@@ -1815,6 +2296,7 @@
               class="share-badge" id="sharedBadge" style="display:none;"></span></button>
           </div>
         </div>
+        <div id="reviewDueSlot"></div>
         <button onclick="openCram()" title="Study several lectures at once"
           style="padding:12px 34px;background:var(--blue);color:#fff;border:none;border-radius:13px;
                  font-family:'DM Sans',sans-serif;font-size:16px;font-weight:600;cursor:pointer;
@@ -1895,11 +2377,14 @@
     </div>
     <input class="title-input" id="titleInput" type="text" onblur="saveTitle()" onkeydown="if(event.key==='Enter') saveTitle()"/>
     <div class="results-meta" id="resultsMeta"></div>
+    <button type="button" id="printPackBtn" class="print-pack-btn" onclick="openPrintPack()"
+      title="Print your notes, a cheat sheet, flashcards or a practice test">Print / Save PDF</button>
     <button class="share-btn" id="shareBtn" onclick="qnOpenShare()" style="display:none;">Share with classmates</button>
     <div class="shared-banner" id="sharedBanner" style="display:none;"></div>
 
     <div class="tabs">
       <button class="tab-btn active" onclick="switchTab('notes', this)">Notes</button>
+      <button class="tab-btn" id="slidesTabBtn" onclick="switchTab('slides', this)" style="display:none">Slides</button>
       <button class="tab-btn" onclick="switchTab('flashcards', this)">Flashcards</button>
       <button class="tab-btn" onclick="switchTab('summary', this)">Summary</button>
       <button class="tab-btn" onclick="switchTab('transcript', this)">Transcript</button>
@@ -1913,7 +2398,9 @@
     </div>
 
     <div class="tab-content active" id="tab-notes"></div>
+    <div class="tab-content" id="tab-slides"></div>
     <div class="tab-content" id="tab-flashcards">
+      <div id="diagramDeck"></div>
       <div id="cardList"></div>
       <button onclick="addBlankCard()" id="addCardBtn"
         style="width:100%;padding:10px;margin-top:4px;line-height:1.2;background:transparent;
@@ -1964,6 +2451,8 @@
   <div id="textbookSection" style="margin-top:14px;display:none;">
     <div style="font-size:13px;font-weight:600;color:var(--muted);margin-bottom:8px;letter-spacing:0.04em;">ADD TEXTBOOK CONTENT</div>
     <textarea id="textbookInput" placeholder="Paste text from your textbook here and Quick Notes will combine it with the lecture to create enhanced study materials..." style="width:100%;min-height:140px;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px;font-family:'DM Sans',sans-serif;font-size:14px;color:var(--text);resize:vertical;outline:none;line-height:1.7;transition:background var(--transition),border-color var(--transition),color var(--transition);"></textarea>
+    <div id="tbPicHint" class="tb-pic-hint">📷 <b>Got a picture or diagram?</b> Paste it (Ctrl+V) or drop it in the box, and it goes into your notes under the topic it fits.</div>
+    <div id="tbPicMsg" class="tb-pic-msg"></div>
     <button onclick="submitTextbook()" style="width:100%;margin-top:10px;padding:14px;background:var(--teal,#1D9E75);color:#fff;border:none;border-radius:12px;font-family:'DM Sans',sans-serif;font-size:15px;font-weight:600;cursor:pointer;transition:background 0.2s;" onmouseover="this.style.background='#0F6E56'" onmouseout="this.style.background='#1D9E75'">✨ Enhance with Textbook</button>
   </div>
 
@@ -3180,7 +3669,7 @@
       return `
         <div class="history-card" onclick="openHistory(${realIndex})">
           <div class="history-info">
-            <div class="history-name">${e.name}${e.share_id ? ' <span class="share-saved">SHARED</span>' : ''}</div>
+            <div class="history-name">${e.name}</div>
             <div class="history-meta">${e.shared_by ? 'From ' + escapeHtml(e.shared_by) : e.date + ' &nbsp;·&nbsp; ' + e.duration} &nbsp; ${chip}</div>
           </div>
           <span class="history-arrow">›</span>
@@ -3663,6 +4152,10 @@
   async function submitTextbook() {
     const text = document.getElementById('textbookInput').value.trim();
     if (!text) { alert('Please paste some textbook content first.'); return; }
+    if (window.qnNotesEditor && qnNotesEditor.isOpen()) {
+      alert('Save or cancel your note changes first, then add the textbook.');
+      return;
+    }
 
     document.getElementById('textbookSection').style.display = 'none';
     document.getElementById('progressWrap').classList.add('visible');
@@ -3682,9 +4175,12 @@
       const data = await res.json();
       if (data.results) {
         clearInterval(pollTimer);
-        data.results._index = -1;
+        // Stay on the lecture that was enhanced (not the newest one)
+        if (data.results._index == null) data.results._index = -1;
+        const canUndo = data.results.can_undo;
         showResults(data.results);
         flashSaved('Textbook added. Your notes and flashcards are updated.', false, 3500);
+        if (canUndo) qnShowTextbookUndo();
         return;
       }
       if (!data.generating && !data.recording && !data.results) {
@@ -3699,6 +4195,7 @@
     }, 1500);
   }
   async function openHistory(index) {
+    if (!qnNotesLeaveOk()) return;
     const res  = await fetch(`/api/history/${index}`);
     const data = await res.json();
     if (data.error) { alert(data.error); return; }
@@ -3757,9 +4254,20 @@
     document.getElementById('resultsMeta').textContent  =
       `Saved · ${entry.date || ''} · ${entry.duration || ''}`;
 
-    document.getElementById('tab-notes').textContent          = results.notes      || 'No notes generated.';
+    window._currentNotesText = results.notes || '';
+    if (window.qnNotesEditor) qnNotesEditor.close();
+    window._notesTranscript = results.transcript || '';
+    // Edit only lectures that have notes on this PC
+    window._notesCanEdit = !!entry.folder && (entry.status || 'generated') === 'generated'
+      && results.notes !== 'File not found.';
+    qnRenderNotesTab();
+    // Missed questions saved for this lecture show up right away
+    setTimeout(() => { if (typeof refreshNotesWeakSpots === 'function') refreshNotesWeakSpots(); }, 0);
     document.getElementById('flashcardsEdit').value            = results.flashcards || '';
     loadCardList(results.flashcards || '');
+    // Slides tab + diagram cards (static/slides_view.js, static/diagrams.js)
+    if (window.qnSlides) qnSlides.show(entry);
+    if (window.qnDiagrams) qnDiagrams.renderDeck(document.getElementById('diagramDeck'));
     document.getElementById('tab-summary').textContent         = results.summary    || 'No summary generated.';
     document.getElementById('tab-transcript').textContent      = results.transcript || 'No transcript available.';
     document.getElementById('textbookSection').style.display   = 'block';
@@ -3772,12 +4280,249 @@
     if (typeof qnShareAfterShow === 'function') qnShareAfterShow(results);
   }
 
+  // ── Notes tab: show, edit (static/notes_edit.js) ────────────
+  function qnRenderNotesTab() {
+    renderNotes(window._currentNotesText || '', document.getElementById('tab-notes'), {
+      onFind: sec => showInTranscript(sec, window._notesTranscript || ''),
+      onEdit: window._notesCanEdit && window.qnNotesEditor ? qnStartEditNotes : null,
+    });
+  }
+
+  function qnStartEditNotes() {
+    const el = document.getElementById('tab-notes');
+    document.getElementById('textbookSection').style.display = 'none';
+    qnNotesEditor.open(el, {
+      text:   window._currentNotesText || '',
+      folder: (window._currentResultsEntry || {}).folder || '',
+      onSaved: notes => {
+        window._currentNotesText = notes;
+        qnAfterNotesEdit();
+      },
+      onClose: qnAfterNotesEdit,
+    });
+  }
+
+  function qnAfterNotesEdit() {
+    qnRenderNotesTab();
+    refreshNotesWeakSpots();
+    const onNotes = document.getElementById('tab-notes').classList.contains('active');
+    document.getElementById('textbookSection').style.display = onNotes ? 'block' : 'none';
+  }
+
+  // A picture dropped or pasted on the Notes tab opens the editor with it.
+  // A file dropped anywhere else is ignored: without this the desktop app
+  // would leave Quick Notes and show the file instead.
+  (function () {
+    const hasFiles = e => [...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files');
+    const notesTab = () => document.getElementById('tab-notes');
+    const notesShowing = () => {
+      const t = notesTab();
+      return t && t.classList.contains('active') && t.offsetParent !== null;
+    };
+    const pictures = list => [...(list || [])].filter(f => f && /^image\//.test(f.type));
+    function editWith(files) {
+      if (!window._notesCanEdit || !window.qnNotesEditor || !files.length) return false;
+      if (!qnNotesEditor.isOpen()) qnStartEditNotes();
+      qnNotesEditor.addPictures(files);
+      return true;
+    }
+    document.addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
+    document.addEventListener('drop', e => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      if (e.target.closest && e.target.closest('.ne-wrap')) return;   // the editor took it
+      const t = notesTab();
+      if (t && t.contains(e.target) && !(window.qnNotesEditor && qnNotesEditor.isOpen())) {
+        if (!editWith(pictures(e.dataTransfer.files)) && window._notesCanEdit) {
+          flashSaved('Only pictures can be dropped on your notes (PNG, JPG, GIF or WEBP).', true, 3500);
+        }
+      }
+    });
+    document.addEventListener('paste', e => {
+      if (!notesShowing() || (window.qnNotesEditor && qnNotesEditor.isOpen())) return;
+      const el = document.activeElement;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA)$/.test(el.tagName))) return;
+      const cd = e.clipboardData;
+      const files = pictures(cd && cd.files);
+      if (files.length && editWith(files)) e.preventDefault();
+    });
+  })();
+
+  // A picture pasted or dropped into the textbook box goes into the notes,
+  // under the section it fits (Windows reads its words on this PC only to
+  // pick the spot; nothing is sent)
+  (function () {
+    const box = document.getElementById('textbookInput');
+    const msg = document.getElementById('tbPicMsg');
+    if (!box) return;
+    const pictures = list => [...(list || [])].filter(f => f && /^image\//.test(f.type));
+    let busy = 0;
+    function say(html, kind) { msg.innerHTML = html; msg.className = 'tb-pic-msg' + (kind ? ' is-' + kind : ''); }
+    const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    async function place(files) {
+      const folder = (window._currentResultsEntry || {}).folder || '';
+      if (!files.length || !folder) return;
+      if (!window._notesCanEdit) { say('Pictures can\u2019t be added to these notes.', 'err'); return; }
+      if (window.qnNotesEditor && qnNotesEditor.isOpen()) { say('Save or cancel your notes edits first.', 'err'); return; }
+      busy++;
+      box.classList.add('is-reading');
+      say(files.length > 1 ? 'Adding your ' + files.length + ' pictures to the notes\u2026' : 'Adding your picture to the notes\u2026');
+      const spots = [], names = [];
+      let err = '';
+      for (const f0 of files) {
+        try {
+          const f = window.qnNotesEditor && qnNotesEditor.shrink ? await qnNotesEditor.shrink(f0) : f0;
+          const form = new FormData();
+          form.append('folder', folder);
+          form.append('file', f, f.name || 'picture.png');
+          const up = await fetch('/api/notes/image', { method: 'POST', body: form });
+          const ud = await up.json().catch(() => ({}));
+          if (!up.ok || !ud.name) throw new Error(ud.error || 'Couldn\u2019t save that picture.');
+          const r = await fetch('/api/notes/place-image', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                                               body: JSON.stringify({ folder, name: ud.name }) });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok || !d.ok) throw new Error(d.error || 'Couldn\u2019t add that picture.');
+          window._currentNotesText = d.notes;
+          spots.push(d.heading);
+          names.push(ud.name);
+        } catch (e) { err = e.message; }
+      }
+      busy--;
+      if (!busy) box.classList.remove('is-reading');
+      if (spots.length) {
+        if (typeof qnAfterNotesEdit === 'function') qnAfterNotesEdit();
+        const where = spots.map(h => h ? 'under <b>' + esc(h) + '</b>' : 'at the end').filter((v, i, a) => a.indexOf(v) === i).join(', ');
+        say('\u2705 Added ' + (spots.length === 1 ? 'your picture' : spots.length + ' pictures') + ' to your notes ' + where
+            + '. <button type="button" class="tb-pic-go">Show me</button> To move it, press <b>Edit</b> on your notes and drag it.'
+            + (err ? ' One picture couldn\u2019t be added: ' + esc(err) : ''), 'ok');
+        const go = msg.querySelector('.tb-pic-go');
+        if (go) go.onclick = () => {
+          const want = names[names.length - 1];
+          const last = [...document.querySelectorAll('#tab-notes .nv-img')].find(f => { const im = f.querySelector('img'); return im && im.dataset.name === want; }) || null;
+          const sec = last && last.closest('.nv-section'); if (sec) sec.open = true;
+          if (last) { last.scrollIntoView({ block: 'center', behavior: 'smooth' }); last.classList.add('nv-flash'); setTimeout(() => last.classList.remove('nv-flash'), 1600); }
+        };
+      } else say(esc(err), 'err');
+    }
+    box.addEventListener('paste', e => {
+      const files = pictures(e.clipboardData && e.clipboardData.files);
+      if (!files.length) return;
+      e.preventDefault();
+      place(files);
+    });
+    box.addEventListener('dragover', e => { if ([...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files')) { e.preventDefault(); box.classList.add('is-drop'); } });
+    box.addEventListener('dragleave', () => box.classList.remove('is-drop'));
+    box.addEventListener('drop', e => {
+      box.classList.remove('is-drop');
+      const all = [...((e.dataTransfer && e.dataTransfer.files) || [])];
+      if (!all.length) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const files = pictures(all);
+      if (!files.length) { say('Only pictures can be added here (PNG, JPG, GIF or WEBP).', 'err'); return; }
+      place(files);
+    });
+  })();
+
+  // Leaving the lecture with unsaved note changes?
+  function qnNotesLeaveOk() {
+    if (!window.qnNotesEditor || !qnNotesEditor.isDirty()) return true;
+    return confirm('You have changes to your notes that are not saved yet.\n\nLeave without saving them?');
+  }
+
+  // After "Enhance with Textbook": a bar with Undo
+  function qnShowTextbookUndo() {
+    const el = document.getElementById('tab-notes');
+    const folder = (window._currentResultsEntry || {}).folder || '';
+    if (!folder) return;
+    const bar = document.createElement('div');
+    bar.className = 'ne-undo';
+    bar.innerHTML = '<span>Textbook added to your notes and flashcards. Your own edits and pictures were kept.</span>'
+      + '<button type="button">Undo</button>';
+    bar.querySelector('button').onclick = async () => {
+      const btn = bar.querySelector('button');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/textbook/undo', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ folder }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Could not undo.');
+        window._currentNotesText = data.notes || '';
+        document.getElementById('flashcardsEdit').value = data.flashcards || '';
+        loadCardList(data.flashcards || '');
+        qnAfterNotesEdit();
+        flashSaved('Back to your notes from before the textbook.');
+      } catch (e) {
+        btn.disabled = false;
+        flashSaved(e.message || 'Could not undo.', true, 4000);
+      }
+    };
+    const editBar = el.querySelector(':scope > .nv-editbar');
+    if (editBar) editBar.after(bar); else el.prepend(bar);
+  }
+
+  // ── Notes → transcript: show where a section was said ───────
+  function showInTranscript(section, transcript) {
+    const box = document.getElementById('tab-transcript');
+    const hit = findInTranscript(section, transcript);
+    if (!hit) { flashSaved('Could not find that part in the transcript.', true, 3000); return; }
+    const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    box.innerHTML = esc(transcript.slice(0, hit.start))
+      + '<mark class="tr-hit">' + esc(transcript.slice(hit.start, hit.end)) + '</mark>'
+      + esc(transcript.slice(hit.end));
+    const btn = [...document.querySelectorAll('.tab-btn')].find(b => b.textContent.trim() === 'Transcript');
+    switchTab('transcript', btn);
+    const mark = box.querySelector('.tr-hit');
+    box.scrollTop = Math.max(0, box.scrollTop + mark.getBoundingClientRect().top
+                                  - box.getBoundingClientRect().top - 80);
+  }
+
+  // ── Weak Spots → notes: tag the sections the student missed ──
+  function refreshNotesWeakSpots() {
+    // Saved review list (survives closing the app) when this lecture has a folder
+    if (window.qnReviewRefresh && (window._currentResultsEntry || {}).folder) { qnReviewRefresh(); return; }
+    // Only real misses (wrong answers), and the latest try wins: a question
+    // later answered right (retake or Weak Spots tab) drops off the list.
+    const latest = new Map();          // question text -> {q, a, wrong}
+    const answerOf = q => {
+      let ans = q.model_answer || q.answer || '';
+      if (q.type === 'mc' && q.choices) ans = q.choices[q.correct_index] || ans;
+      else if (q.type === 'tf') ans = (q.correct_answer ? 'True' : 'False') + (q.explanation ? '. ' + q.explanation : '');
+      return ans;
+    };
+    (window._weakFlashcards || []).forEach(c =>
+      latest.set(c.question || '', { q: c.question || '', a: c.model_answer || '', wrong: true, t: 0 }));
+    const put = (q, a) => {
+      const key = q.question || '', old = latest.get(key), t = a.t || 1;
+      if (!old || t >= old.t) latest.set(key, { q: key, a: answerOf(q), wrong: !a.correct, t });
+    };
+    if (typeof practiceQuestions !== 'undefined' && typeof practiceAnswers !== 'undefined') {
+      practiceQuestions.forEach((q, i) => {
+        const a = practiceAnswers[i];
+        if (a && !q.diagram) put(q, a);
+      });
+    }
+    if (typeof weakSpotQuestions !== 'undefined' && typeof weakSpotAnswers !== 'undefined') {
+      weakSpotQuestions.forEach((q, i) => {
+        const a = weakSpotAnswers[i];
+        if (a) put(q, a);
+      });
+    }
+    const missed = [...latest.values()].filter(x => x.wrong).map(x => ({ q: x.q, a: x.a }));
+    if (typeof markWeakSpots === 'function') markWeakSpots(document.getElementById('tab-notes'), missed);
+  }
+
   // ── Tab switching ────────────────────────────────────────────
   function switchTab(name, btn) {
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
     document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
     if (btn) btn.classList.add('active');
     document.getElementById('tab-' + name).classList.add('active');
+    if (name === 'notes') refreshNotesWeakSpots();
+    if (name === 'slides' && window.qnSlides) qnSlides.render();
+    if (name === 'flashcards' && window.qnDiagrams) qnDiagrams.renderDeck(document.getElementById('diagramDeck'));
     document.getElementById('studyBtn').style.display        = (name === 'flashcards') ? 'block' : 'none';
     document.getElementById('textbookSection').style.display = (name === 'notes' || name === 'transcript') ? 'block' : 'none';
 
@@ -3822,6 +4567,8 @@
 
   // ── Back to home ─────────────────────────────────────────────
   function backHome() {
+    if (!qnNotesLeaveOk()) return;
+    if (window.qnNotesEditor) qnNotesEditor.close();
     document.getElementById('results-screen').classList.remove('visible');
     document.getElementById('results-screen').style.display  = 'none';
     document.getElementById('study-screen').style.display    = 'none';
@@ -3836,6 +4583,7 @@
   let studyCards    = [];   // [{q, a, disabled}]
   let studyQueue    = [];   // indices of cards to show
   let studyIndex    = 0;    // current position in queue
+  let studyMissed   = new Set();   // cards rated Forgot or Somewhat this round
   let isFlipped     = false;
   let reviewTimers  = [];
 
@@ -3877,6 +4625,7 @@
     studyIndex = 0;
     reviewTimers = [];
     rememberedCards = new Set();
+    studyMissed = new Set();
 
     document.getElementById('results-screen').style.display = 'none';
     document.getElementById('results-screen').classList.remove('visible');
@@ -3986,6 +4735,12 @@
               rating === 'remember' ? 'right' : 'wrong');
     }
 
+    if (rating !== 'remember') studyMissed.add(idx);
+    if (window.qnReviewRecord && studyCards[idx]) {
+      const c = studyCards[idx];
+      const key = (typeof cleanQuestion === 'function') ? cleanQuestion(c.q) : c.q;
+      qnReviewRecord({ type: 'open', question: key, model_answer: c.a }, rating === 'remember');
+    }
     if (rating === 'forgot') {
       rememberedCards.delete(idx);
       requeueCard(idx, 4);
@@ -4249,6 +5004,12 @@
     });
   };
 </script>
+<script src="/static/notes_view.js"></script>
+<script src="/static/notes_edit.js"></script>
+<script src="/static/diagrams.js"></script>
+<script src="/static/slides_view.js"></script>
+<script src="/static/print_pack.js"></script>
+<script src="/static/review.js"></script>
 <script src="/static/practice.js"></script>
 <script src="/static/qrcode.js"></script>
 <script src="/static/sharing.js"></script>

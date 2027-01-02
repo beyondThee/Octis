@@ -339,13 +339,15 @@ function startPracticeTest() {
   if (typeof showStudyTip === "function") showStudyTip();
 
   var transcript = document.getElementById("tab-transcript").textContent ||
-                   document.getElementById("tab-notes").textContent || "";
+                   window._currentNotesText || "";
+  var avoid = qnNotesQuestions();
 
   fetch("/api/practice-test", {
     method:  "POST",
     headers: { "Content-Type": "application/json" },
     body:    JSON.stringify({
       transcript: transcript,
+      avoid:      avoid,
       index:      (typeof window._currentResultsIndex === "number"
                    && window._currentResultsIndex >= 0)
                   ? window._currentResultsIndex : null
@@ -363,6 +365,13 @@ function startPracticeTest() {
       q.question = cleanQuestion(q.question);
       return q;
     });
+    // Safety net: drop any test question that repeats one the notes
+    // already ask (the server is told to skip them, this catches slips)
+    practiceQuestions = practiceQuestions.filter(function (q) {
+      return !avoid.some(function (a) { return qnSameQuestion(q.question, a); });
+    });
+    // "Which part is highlighted?" questions from the diagram cards (no AI)
+    if (window.qnDiagrams) practiceQuestions = qnDiagrams.mixIntoTest(practiceQuestions);
     practiceAnswers      = {};
     currentQuestionIndex = 0;
     testCompleted        = false;
@@ -374,6 +383,14 @@ function startPracticeTest() {
     document.getElementById("testNotStarted").style.display = "block";
     qnTestError("", err.message);
   });
+}
+
+// A diagram question shows its picture under the question
+function qnAddDiagram(wrap, q) {
+  if (!q.diagram || !window.qnDiagrams) return;
+  var fig = qnDiagrams.figure(q.diagram);
+  var qEl = wrap.children[1];
+  if (qEl) qEl.after(fig); else wrap.prepend(fig);
 }
 
 // ── Show Question ──────────────────────────────────────────────
@@ -423,10 +440,39 @@ function showQuestion(idx) {
   }
 
   wrap.innerHTML = html;
+  qnAddDiagram(wrap, q);
   earlyArm = null;
   if (q.type !== "mc" && q.type !== "tf") {
     armEarlyGrade("openEndedAnswer", "qnSubmitBtn", function () { return q; });
   }
+}
+
+
+// ── Questions the notes already ask ────────────────────────────
+// The study-guide notes end each topic with "Q: ... / A: ...". The test
+// should ask different things, so these go to the server as "avoid".
+function qnNotesQuestions() {
+  var notes = window._currentNotesText || "";
+  var out = [], re = /^\s*Q[:.]\s*(.+)$/gm, m;
+  while ((m = re.exec(notes))) out.push(m[1].replace(/\*\*/g, "").trim());
+  return out.slice(0, 30);
+}
+
+function qnKeyWords(s) {
+  var stop = { what: 1, which: 1, when: 1, where: 1, why: 1, how: 1, does: 1, the: 1, and: 1,
+               that: 1, this: 1, with: 1, from: 1, into: 1, true: 1, false: 1, have: 1, been: 1 };
+  return (String(s || "").toLowerCase().match(/[a-z0-9]{3,}/g) || [])
+    .filter(function (w) { return !stop[w]; });
+}
+
+// Same question if 70%+ of the shorter one's key words appear in the other
+function qnSameQuestion(a, b) {
+  var wa = qnKeyWords(a), wb = qnKeyWords(b);
+  if (wa.length < 2 || wb.length < 2) return false;
+  var small = wa.length <= wb.length ? wa : wb;
+  var big   = wa.length <= wb.length ? wb : wa;
+  var hits = small.filter(function (w) { return big.indexOf(w) !== -1; }).length;
+  return hits / small.length >= 0.7;
 }
 
 // ── Answer MC ──────────────────────────────────────────────────
@@ -438,7 +484,8 @@ function answerMC(idx, choiceIdx) {
   var confident = isConfident(questionStartTime, q.question, q.choices);
   var correct   = choiceIdx === q.correct_index;
 
-  practiceAnswers[idx] = { correct: correct, confident: confident, type: "mc" };
+  practiceAnswers[idx] = { t: Date.now(), correct: correct, confident: confident, type: "mc" };
+  if (window.qnReviewRecord && !q.diagram) qnReviewRecord(q, correct);   // spaced review list
   if (correct) sndCorrect(); else sndWrong();
 
   var btns = document.querySelectorAll("[id^='mc-']");
@@ -480,7 +527,8 @@ function answerTF(idx, answer) {
   var confident = isConfident(questionStartTime, q.question, ["True", "False"]);
   var correct   = answer === q.correct_answer;
 
-  practiceAnswers[idx] = { correct: correct, confident: confident, type: "tf" };
+  practiceAnswers[idx] = { t: Date.now(), correct: correct, confident: confident, type: "tf" };
+  if (window.qnReviewRecord && !q.diagram) qnReviewRecord(q, correct);   // spaced review list
   if (correct) sndCorrect(); else sndWrong();
 
   var wrap    = document.getElementById("testQuestions");
@@ -523,7 +571,8 @@ function submitOpenEnded(idx) {
       return;
     }
     var correct = data.score >= QN_PASS;
-    practiceAnswers[idx] = { correct: correct, confident: confident, type: "open", score: data.score };
+    practiceAnswers[idx] = { t: Date.now(), correct: correct, confident: confident, type: "open", score: data.score };
+    if (window.qnReviewRecord && !q.diagram) qnReviewRecord(q, correct);   // spaced review list
     if (correct) sndCorrect(); else sndWrong();
 
     if (btn && btn.parentNode) btn.parentNode.removeChild(btn);
@@ -729,6 +778,7 @@ function showWeakSpotQuestion() {
   }
 
   wrap.innerHTML = html;
+  qnAddDiagram(wrap, q);
   earlyArm = null;
   if (q.type !== "mc" && q.type !== "tf") {
     armEarlyGrade("weakOpenAnswer", "qnWeakSubmitBtn", function () { return q; });
@@ -742,7 +792,8 @@ function answerWeakMC(choiceIdx) {
   var q         = weakSpotQuestions[weakSpotIndex];
   var confident = isConfident(questionStartTime, q.question, q.choices);
   var correct   = choiceIdx === q.correct_index;
-  weakSpotAnswers[weakSpotIndex] = { correct: correct, confident: confident, type: "mc" };
+  weakSpotAnswers[weakSpotIndex] = { t: Date.now(), correct: correct, confident: confident, type: "mc" };
+  if (window.qnReviewRecord && !q.diagram) qnReviewRecord(q, correct);   // spaced review list
   if (correct && confident) sndCorrect(); else sndWrong();
 
   var btns = document.querySelectorAll("[id^='wmc-']");
@@ -780,7 +831,8 @@ function answerWeakTF(answer) {
   var q         = weakSpotQuestions[weakSpotIndex];
   var confident = isConfident(questionStartTime, q.question, ["True", "False"]);
   var correct   = answer === q.correct_answer;
-  weakSpotAnswers[weakSpotIndex] = { correct: correct, confident: confident, type: "tf" };
+  weakSpotAnswers[weakSpotIndex] = { t: Date.now(), correct: correct, confident: confident, type: "tf" };
+  if (window.qnReviewRecord && !q.diagram) qnReviewRecord(q, correct);   // spaced review list
   if (correct && confident) sndCorrect(); else sndWrong();
 
   var wrap    = document.getElementById("weakspotContent");
@@ -821,7 +873,8 @@ function submitWeakOpen() {
       return;
     }
     var correct = data.score >= QN_PASS;
-    weakSpotAnswers[weakSpotIndex] = { correct: correct, confident: confident, type: "open", score: data.score };
+    weakSpotAnswers[weakSpotIndex] = { t: Date.now(), correct: correct, confident: confident, type: "open", score: data.score };
+    if (window.qnReviewRecord && !q.diagram) qnReviewRecord(q, correct);   // spaced review list
     if (correct && confident) sndCorrect(); else sndWrong();
 
     if (btn && btn.parentNode) btn.parentNode.removeChild(btn);
@@ -893,7 +946,11 @@ document.addEventListener("DOMContentLoaded", function () {
         window._weakFlashcards = [];
         if (typeof studyCards !== "undefined" && typeof studyQueue !== "undefined") {
           for (var i = 0; i < studyCards.length; i++) {
-            if (studyQueue.indexOf(i) !== -1) {
+            // Only cards the student actually missed this round. (studyQueue
+            // holds every card, so checking it made ALL cards "weak".)
+            var missedIt = (typeof studyMissed !== "undefined")
+              ? studyMissed.has(i) : studyQueue.indexOf(i) !== -1;
+            if (missedIt) {
               window._weakFlashcards.push({
                 type: "open",
                 question: cleanQuestion(studyCards[i].q),

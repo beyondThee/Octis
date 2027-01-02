@@ -32,6 +32,9 @@ import uuid
 import functools
 import store
 import shared_notes
+import notes_edit
+import slides
+import diagrams
 
 app = Flask(__name__, static_folder='static', static_url_path='/static')
 # Re-read templates when they change on disk. Without this, Jinja caches the
@@ -453,11 +456,16 @@ def get_history_entry(index):
                 return "\n".join(lines[2:]).strip()
         return "File not found."
 
+    # A slide lecture made before slide pictures went into the notes: add them once
+    if entry.get("slides") and entry.get("status", "generated") == "generated" and folder:
+        _slides_into_notes(folder, only_once=True)
+
     return jsonify({
         "name":       entry.get("name", "Lecture"),
         "date":       entry.get("date", ""),
         "duration":   entry.get("duration", ""),
         "status":     entry.get("status", "generated"),
+        "folder":     folder,
         "notes":      read_file("notes.txt"),
         "flashcards": read_file("flashcards.txt"),
         "summary":    read_file("summary.txt"),
@@ -466,6 +474,7 @@ def get_history_entry(index):
         "shared_by":   entry.get("shared_by", ""),
         "shared_from": entry.get("shared_from", ""),
         "share_id":    entry.get("share_id", ""),
+        "slides":      bool(entry.get("slides")),
     })
 
 
@@ -514,6 +523,7 @@ def generate_saved(index):
 
     # Overwrite the saved files with the freshly generated content
     OutputSaver().save({**results, "transcript": transcript}, transcript, folder=folder)
+    _slides_into_notes(folder, results)
     prefetch_practice_test(folder, transcript)
 
     # Update the history entry: new title, mark as generated
@@ -563,7 +573,7 @@ def add_textbook():
     summary    = read_file("summary.txt")   # keep this unchanged
     if not transcript and entry.get("shared_from"):
         # Shared copies come without a transcript, so build on the notes
-        transcript = read_file("notes.txt")
+        transcript = notes_edit.strip_images(read_file("notes.txt")).strip()
 
     if not transcript:
         return jsonify({"error": "Transcript not found"}), 404
@@ -573,26 +583,60 @@ def add_textbook():
             state["generating"] = True
             state["status"]     = "Combining lecture and textbook content..."
 
-            generator = NoteGenerator(jwt_token=state["jwt_token"])
-            results   = generator.generate_with_textbook(transcript, textbook_text)
+            # Notes the student edited: build on THEIR version (so lines
+            # they deleted stay deleted), then put back any line they wrote
+            # and every picture, in case the AI dropped them.
+            old_notes = read_file("notes.txt")
+            old_cards = read_file("flashcards.txt")
+            edited    = notes_edit.is_edited(folder)
+            base      = read_file("notes_ai.txt")
+            source    = notes_edit.strip_images(old_notes).strip() if edited else transcript
+            if not source:
+                source = transcript
 
-            new_notes      = results.get("notes", "")
+            generator = NoteGenerator(jwt_token=state["jwt_token"])
+            results   = generator.generate_with_textbook(source, textbook_text)
+
+            ai_notes       = results.get("notes", "")
+            new_notes      = ai_notes
             new_flashcards = results.get("flashcards", "")
+            if new_notes and old_notes:
+                new_notes = notes_edit.keep_student_lines(ai_notes, old_notes,
+                                                          base if edited else old_notes)
+
+            # Keep the old notes and cards so the student can undo this
+            def keep(name, text):
+                notes_edit._write(os.path.join(folder, name), notes_edit.HEADER_NOTES + text)
+            if new_notes and old_notes:
+                keep("notes_before_textbook.txt", old_notes)
+                keep("flashcards_before_textbook.txt", old_cards)
+                ai_path = os.path.join(folder, "notes_ai.txt")
+                if os.path.exists(ai_path):
+                    os.replace(ai_path, os.path.join(folder, "notes_ai_before_textbook.txt"))
+                else:
+                    try:
+                        os.remove(os.path.join(folder, "notes_ai_before_textbook.txt"))
+                    except OSError:
+                        pass
 
             # Save updated notes and flashcards to the SAME folder
             if new_notes:
-                with open(os.path.join(folder, "notes.txt"), "w", encoding="utf-8") as f:
-                    f.write("LECTURE NOTES\n========================================\n\n" + new_notes)
+                notes_edit.write_notes(folder, new_notes)
+                # The AI's own words, so the next edit/rewrite can tell
+                # the student's lines apart
+                notes_edit._write(os.path.join(folder, "notes_ai.txt"),
+                                  notes_edit.HEADER_NOTES + ai_notes)
 
             if new_flashcards:
-                with open(os.path.join(folder, "flashcards.txt"), "w", encoding="utf-8") as f:
-                    f.write("FLASHCARDS\n========================================\n\n" + new_flashcards)
+                notes_edit._write(os.path.join(folder, "flashcards.txt"),
+                                  notes_edit.HEADER_CARDS + new_flashcards)
 
             # Return updated results — summary stays the same
             state["results"] = {
-                "notes":      new_notes,
-                "flashcards": new_flashcards,
+                "notes":      new_notes or old_notes,
+                "flashcards": new_flashcards or old_cards,
                 "summary":    summary,
+                "can_undo":   bool(new_notes and old_notes),
                 "transcript": transcript,
                 "entry":      entry,
                 "_index":     index if index != -1 else len(scoped) - 1,
@@ -702,6 +746,98 @@ def card_progress(index):
     )
     return jsonify(card)
 
+
+
+# ── Spaced review of missed questions (store.review_*) ─────────
+
+def _my_folder(folder):
+    """Only lectures that belong to the signed-in account."""
+    if not isinstance(folder, str):
+        return ""
+    folder = folder.strip()
+    if not folder:
+        return ""
+    mine = {e.get("folder", "") for _, e in load_user_history()}
+    return folder if folder in mine else ""
+
+
+def _json_body():
+    """The request's JSON object, or {} for anything else (junk, a list, nothing)."""
+    data = request.get_json(silent=True)
+    return data if isinstance(data, dict) else {}
+
+
+# Editing notes + pictures in notes (/api/notes/...). See notes_edit.py.
+notes_edit.register(app, _my_folder)
+# Slides tab + label-the-diagram cards. See slides.py and diagrams.py.
+diagrams.register(app, _my_folder)
+
+
+@app.route("/api/review", methods=["GET"])
+def review_list():
+    folder = _my_folder(request.args.get("folder"))
+    if not folder:
+        return jsonify({"items": []})
+    return jsonify({"items": list(store.load_review(folder).values()),
+                    "today": datetime.now().date().isoformat()})
+
+
+@app.route("/api/review/answer", methods=["POST"])
+def review_answer():
+    data   = _json_body()
+    folder = _my_folder(data.get("folder"))
+    if not folder:
+        return jsonify({"ok": False})
+    q   = data.get("question")
+    q   = q if isinstance(q, dict) else {}
+    key = str(data.get("key") or q.get("question") or "").strip()
+    if data.get("correct"):
+        item = store.review_right(folder, key, data.get("kind") or "other")
+    else:
+        item = store.review_miss(folder, q, key=key)
+    return jsonify({"ok": True, "item": item})
+
+
+@app.route("/api/review/variant", methods=["POST"])
+@counts_as_busy
+def review_variant():
+    data   = _json_body()
+    folder = _my_folder(data.get("folder"))
+    key    = str(data.get("key") or "").strip()
+    item   = store.load_review(folder).get(key) if folder else None
+    if not item:
+        return jsonify({"error": "That question is not on your review list."}), 404
+    orig = item.get("question") or {}
+    answer = orig.get("model_answer") or orig.get("answer") or ""
+    if orig.get("type") == "mc" and orig.get("choices"):
+        try:
+            answer = orig["choices"][orig["correct_index"]]
+        except Exception:
+            pass
+    elif orig.get("type") == "tf":
+        answer = "True" if orig.get("correct_answer") else "False"
+    try:
+        q = NoteGenerator(jwt_token=state["jwt_token"]).generate_variant(
+            str(orig.get("question") or key)[:1500], str(answer)[:3000], orig.get("type", ""),
+            context=str(data.get("context") or "")[:4000],
+            avoid=item.get("versions", [])[-10:],
+        )
+    except Exception as e:
+        return jsonify({"error": str(e), "reason": getattr(e, "reason", "")}), 502
+    return jsonify({"item": store.review_set_variant(folder, key, q)})
+
+
+@app.route("/api/review/due", methods=["GET"])
+def review_due():
+    """Lectures with review questions due today, for the home screen card."""
+    scoped = load_user_history()
+    counts = store.review_due_counts([e.get("folder", "") for _, e in scoped])
+    out = []
+    for i, (_, e) in enumerate(scoped):
+        n = counts.get(e.get("folder", ""))
+        if n:
+            out.append({"index": i, "name": e.get("name", "Lecture"), "due": n})
+    return jsonify({"lectures": out, "total": sum(x["due"] for x in out)})
 
 @app.route("/api/classes", methods=["GET", "POST"])
 def classes_route():
@@ -1003,6 +1139,45 @@ def _write_test(folder, result):
     os.replace(tmp, path)
 
 
+def notes_questions(folder):
+    """The "Q: ..." practice questions the study-guide notes already ask.
+    The practice test is told to skip these so the two never repeat."""
+    import re as _re
+    try:
+        with open(os.path.join(folder or "", "notes.txt"), encoding="utf-8") as f:
+            notes = f.read()
+    except Exception:
+        return []
+    out = [m.group(1).replace("**", "").strip()[:300]
+           for m in _re.finditer(r"^\s*Q[:.]\s*(.+)$", notes, _re.M)]
+    return [q for q in out if q][:30]
+
+
+_slides_notes_lock = threading.Lock()
+
+
+def _slides_into_notes(folder, results=None, only_once=False):
+    """
+    A PowerPoint/PDF lecture: put every slide picture into the fresh notes.
+    only_once: for a lecture opened later; skipped when it was done before,
+    and the student's own edits stay theirs.
+    """
+    try:
+        with _slides_notes_lock:
+            if only_once and (slides.info(folder).get("in_notes")
+                              or not os.path.exists(os.path.join(folder, "notes.txt"))):
+                return
+            deck = slides.load(folder)
+            slides.mark_in_notes(folder)
+            if deck:
+                new = notes_edit.add_slides_to_notes(
+                    folder, deck, notes_edit.read_body(folder, "notes.txt"), fresh=not only_once)
+                if results is not None:
+                    results["notes"] = new
+    except Exception as e:
+        print(f"[slides] could not add slide pictures to the notes: {e}")
+
+
 def prefetch_practice_test(folder, transcript):
     """Start making this lecture's practice test in the background."""
     transcript = (transcript or "").strip()
@@ -1020,7 +1195,8 @@ def prefetch_practice_test(folder, transcript):
 
     def run():
         try:
-            result = NoteGenerator(jwt_token=jwt).generate_practice_test(transcript)
+            result = NoteGenerator(jwt_token=jwt).generate_practice_test(
+                transcript, notes_questions(folder))
             if result.get("questions"):
                 _write_test(folder, result)
         except Exception as e:
@@ -1043,6 +1219,7 @@ def wait_for_background_test(folder, timeout=90):
 
 
 app.config["QN_WAIT_TEST"] = wait_for_background_test
+app.config["QN_NOTES_QUESTIONS"] = notes_questions
 
 
 @app.route("/api/practice-test", methods=["POST"])
@@ -1090,7 +1267,8 @@ def practice_test():
         return jsonify({"error": "No transcript provided"}), 400
 
     try:
-        result = NoteGenerator(jwt_token=state["jwt_token"]).generate_practice_test(transcript)
+        avoid  = [str(q)[:300] for q in (data.get("avoid") or []) if str(q).strip()][:30]
+        result = NoteGenerator(jwt_token=state["jwt_token"]).generate_practice_test(transcript, avoid)
     except Exception as e:
         reason = getattr(e, "reason", "")
         return jsonify({"error": str(e), "reason": reason}), 502
@@ -1351,6 +1529,7 @@ def _keep_trying(folder, generate, every=120, tries=30):
             return                          # limit or access problem: stop
         transcript = _read_saved_transcript(folder)
         OutputSaver().save(results, transcript, folder=folder)
+        _slides_into_notes(folder)
         prefetch_practice_test(folder, transcript)
         history = load_history()            # re-read: it may have changed
         idx = next((i for i, e in enumerate(history) if e.get("folder") == folder), None)
@@ -1390,6 +1569,20 @@ def _process_upload(path, filename, kind, jwt, email):
     else:
         text      = file_import.extract_text(path, filename)
         doc_kind  = file_import.doc_label(filename)
+        # Slides tab: keep every slide as a picture, plus diagram cards from
+        # labelled diagrams. Free and on this PC; never stops the notes.
+        if os.path.splitext(filename)[1].lower() in (".pptx", ".pdf"):
+            def slide_progress(done, total):
+                if total:
+                    state["status"] = f"Saving your slides: {done} of {total}..."
+            state["status"] = "Saving your slides..."
+            try:
+                os.makedirs(folder, exist_ok=True)
+                if slides.extract(path, filename, folder, slide_progress):
+                    extra["slides"] = True
+                    diagrams.auto_from_slides(folder)
+            except Exception as e:
+                print(f"[slides] skipped: {e}")
         pages     = max(1, -(-len(text) // 3000))       # same count as the server
         duration  = f"{pages} page" + ("s" if pages != 1 else "")
         extra["doc_kind"] = doc_kind
@@ -1403,6 +1596,8 @@ def _process_upload(path, filename, kind, jwt, email):
         reason = getattr(gen_err, "reason", "")
         if kind == "document" and reason == "limit":
             # Too many pages, or out of pages this month. Nothing to keep.
+            import shutil
+            shutil.rmtree(folder, ignore_errors=True)    # slides saved above
             state["status"]     = f"Error: {gen_err}"
             state["generating"] = False
             return
@@ -1423,6 +1618,8 @@ def _process_upload(path, filename, kind, jwt, email):
 
     OutputSaver().save(results, text, folder=folder)
     results["transcript"] = text
+    # Every slide picture goes into the notes, under the section it matches
+    _slides_into_notes(folder, results)
     prefetch_practice_test(folder, text)
 
     entry = {

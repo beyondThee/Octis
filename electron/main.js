@@ -4,7 +4,7 @@
  * Electron entry point for Octis.
  */
 
-const { app, BrowserWindow, shell, Menu, dialog, powerMonitor } = require('electron');
+const { app, BrowserWindow, shell, Menu, dialog, powerMonitor, ipcMain } = require('electron');
 const { spawn, execFile, execFileSync } = require('child_process');
 const path                           = require('path');
 const http                           = require('http');
@@ -421,6 +421,82 @@ function showStartupError(err) {
   });
 }
 
+
+// ── Print pack: Save as PDF and Print ─────────────────────────
+// The page builds a complete, self-contained HTML document (no scripts,
+// no outside files). It is opened in a hidden window with JavaScript
+// switched off, then turned into a PDF or sent to the print box.
+function loadPrintWindow(html) {
+  const tmp = path.join(os.tmpdir(), `quicknotes-print-${Date.now()}.html`);
+  fs.writeFileSync(tmp, String(html || ''), 'utf8');
+  const win = new BrowserWindow({
+    show: false,
+    webPreferences: { javascript: false, contextIsolation: true, nodeIntegration: false },
+  });
+  const done = () => {
+    try { if (!win.isDestroyed()) win.destroy(); } catch (e) {}
+    try { fs.unlinkSync(tmp); } catch (e) {}
+  };
+  return win.loadFile(tmp).then(() => ({ win, done }));
+}
+
+function safeFileName(name) {
+  return (String(name || 'Quick Notes').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim()
+          || 'Quick Notes').slice(0, 80);
+}
+
+ipcMain.handle('qn-save-pdf', async (_event, { html, name }) => {
+  let job;
+  try {
+    job = await loadPrintWindow(html);
+    const pdf = await job.win.webContents.printToPDF({
+      pageSize:        'Letter',
+      printBackground: true,
+      margins:         { top: 0.55, bottom: 0.7, left: 0.6, right: 0.6 },
+      displayHeaderFooter: true,
+      headerTemplate:  '<span></span>',
+      footerTemplate:
+        '<div style="width:100%;font-family:Arial,sans-serif;font-size:8px;color:#888;' +
+        'padding:0 0.6in;display:flex;justify-content:space-between;">' +
+        '<span>Made with Quick Notes &middot; quicknotesai.com</span>' +
+        '<span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span></div>',
+    });
+    job.done(); job = null;
+
+    const folder = path.join(os.homedir(), 'Documents', 'Octis');
+    try { fs.mkdirSync(folder, { recursive: true }); } catch (e) {}
+    const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+      title:       'Save as PDF',
+      defaultPath: path.join(folder, safeFileName(name) + '.pdf'),
+      filters:     [{ name: 'PDF', extensions: ['pdf'] }],
+    });
+    if (canceled || !filePath) return { ok: false, canceled: true };
+    fs.writeFileSync(filePath, pdf);
+    shell.openPath(filePath);
+    return { ok: true, path: filePath };
+  } catch (e) {
+    if (job) job.done();
+    return { ok: false, error: String(e && e.message || e) };
+  }
+});
+
+ipcMain.handle('qn-print', async (_event, { html }) => {
+  let job;
+  try {
+    job = await loadPrintWindow(html);
+    const j = job;
+    return await new Promise(resolve => {
+      j.win.webContents.print({ silent: false, printBackground: true }, (ok, reason) => {
+        j.done();
+        resolve({ ok, error: ok ? '' : reason });
+      });
+    });
+  } catch (e) {
+    if (job) job.done();
+    return { ok: false, error: String(e && e.message || e) };
+  }
+});
+
 // ── Create the window ─────────────────────────────────────────
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -439,6 +515,7 @@ function createWindow() {
       nodeIntegration:  false,
       contextIsolation: true,
       geolocation:      false,
+      preload:          path.join(__dirname, 'preload.js'),
     },
     // Clean frameless feel on Mac
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
