@@ -427,12 +427,17 @@
     let edgeTimer = null, lastY = 0;
     function edgeScroll() {
       if (!drag || !drag.moved) { edgeTimer = null; return; }
-      const edge = 90;
+      // Edges of the box the notes scroll in (not the whole screen)
+      const sc = scroller();
+      const r = sc === document.scrollingElement || sc === document.documentElement
+        ? { top: 0, bottom: window.innerHeight } : sc.getBoundingClientRect();
+      const top = Math.max(r.top, 0), bottom = Math.min(r.bottom, window.innerHeight);
+      const edge = Math.min(70, (bottom - top) / 4);
       let dy = 0;
-      if (lastY < edge) dy = -Math.ceil((edge - lastY) / 5);
-      else if (lastY > window.innerHeight - edge) dy = Math.ceil((lastY - (window.innerHeight - edge)) / 5);
+      if (lastY < top + edge) dy = -Math.ceil((top + edge - lastY) / 4);
+      else if (lastY > bottom - edge) dy = Math.ceil((lastY - (bottom - edge)) / 4);
       if (dy) {
-        scroller().scrollBy(0, dy);
+        sc.scrollBy(0, Math.max(-40, Math.min(40, dy)));
         const before = dropSpot(lastY);
         if (before !== drag.before) { drag.before = before; if (before) before.before(drag.line); else rowsEl.appendChild(drag.line); }
       }
