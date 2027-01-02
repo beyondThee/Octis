@@ -10,6 +10,7 @@ const path                           = require('path');
 const http                           = require('http');
 const fs                             = require('fs');
 const os                             = require('os');
+const crypto                         = require('crypto');
 const { autoUpdater }                = require('electron-updater');
 
 let mainWindow    = null;
@@ -18,6 +19,11 @@ let pythonExited  = false;   // backend died before/after starting
 let pythonStderr  = '';      // last bit of backend error output, for the log
 let pythonStopped = false;   // set once we've cleanly shut the backend down
 let pendingUpdate = null;    // info about an update that's downloaded and ready
+
+// New random key every launch. The backend only answers requests that
+// carry it, so websites open in the student's browser can't talk to it.
+const LOCAL_KEY     = crypto.randomBytes(32).toString('hex');
+const LOCAL_HEADERS = { 'X-QN-Key': LOCAL_KEY };
 
 // Name of the installer electron-updater downloads and runs.
 // Must match "artifactName" in package.json (win section).
@@ -190,7 +196,7 @@ function isStudentStudying() {
 
 function isBackendBusy() {
   return new Promise(resolve => {
-    const req = http.get('http://127.0.0.1:5000/api/busy', res => {
+    const req = http.get('http://127.0.0.1:5000/api/busy', { headers: LOCAL_HEADERS }, res => {
       let body = '';
       res.on('data', c => { body += c; });
       res.on('end', () => {
@@ -323,6 +329,7 @@ function startPython() {
     cwd: workingDir,
     stdio: 'pipe',
     windowsHide: true,
+    env: { ...process.env, QN_LOCAL_KEY: LOCAL_KEY },
   });
 
   pythonProcess.stdout.on('data', d => console.log('[Python]', d.toString()));
@@ -387,7 +394,7 @@ function waitForFlask(retries = 30, delay = 500) {
         reject(new Error('Backend exited before it was ready'));
         return;
       }
-      http.get('http://127.0.0.1:5000', res => {
+      http.get('http://127.0.0.1:5000', { headers: LOCAL_HEADERS }, res => {
         res.resume();
         resolve();
       }).on('error', () => {
@@ -526,6 +533,14 @@ function createWindow() {
   mainWindow.webContents.session.setPermissionRequestHandler((webContents, permission, callback) => {
     callback(false);
   });
+
+  // Every request the app's own windows send to the backend carries the
+  // launch key (pages, API calls, pictures, audio).
+  mainWindow.webContents.session.webRequest.onBeforeSendHeaders(
+    { urls: ['http://127.0.0.1:5000/*', 'http://localhost:5000/*'] },
+    (details, callback) => {
+      callback({ requestHeaders: { ...details.requestHeaders, ...LOCAL_HEADERS } });
+    });
 
   // Load the Flask app
   mainWindow.loadURL('http://127.0.0.1:5000');

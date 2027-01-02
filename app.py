@@ -43,6 +43,37 @@ app.config['TEMPLATES_AUTO_RELOAD'] = True
 # Uploaded lecture recordings can be big (a 2 hour video), but not endless.
 app.config['MAX_CONTENT_LENGTH'] = 2 * 1024 * 1024 * 1024
 
+# ── Only the Quick Notes window may use this local server ──────
+# The app's backend listens on this laptop (127.0.0.1:5000). Without a
+# check, any website open in the student's browser could send it commands
+# (save notes, start a recording) or, through a DNS trick, read lectures.
+#   1. The address must be this laptop by name (blocks DNS tricks).
+#   2. Requests from other websites are refused (the browser marks them).
+#   3. The desktop app makes a new random key every launch and adds it to
+#      every request its own window sends. Nobody else knows it.
+# Running `python app.py` by hand (testing) has no key, so only 1 and 2 apply.
+import hmac  # noqa: E402
+
+LOCAL_KEY = os.environ.get("QN_LOCAL_KEY", "")
+LOCAL_HOSTS = ("127.0.0.1", "localhost")
+
+
+@app.before_request
+def only_this_app():
+    host = (request.host or "").rsplit(":", 1)[0].lower()
+    if host not in LOCAL_HOSTS:
+        return "Forbidden", 403
+    site = request.headers.get("Sec-Fetch-Site", "")
+    if site and site not in ("same-origin", "none"):
+        return "Forbidden", 403
+    origin = request.headers.get("Origin")
+    if origin is not None and origin != f"http://{request.host}":
+        return "Forbidden", 403
+    if LOCAL_KEY and not hmac.compare_digest(
+            request.headers.get("X-QN-Key", "").encode(), LOCAL_KEY.encode()):
+        return "Forbidden", 403
+
+
 # ── Data directory setup ───────────────────────────────────────
 OCTIS_DATA_DIR = os.path.join(os.path.expanduser("~"), "Documents", "Octis")
 os.makedirs(OCTIS_DATA_DIR, exist_ok=True)
@@ -1289,11 +1320,11 @@ def practice_test():
 def rate_answer():
     data = request.get_json()
     import requests as req
-    from note_generator import SERVER_URL, APP_SECRET
+    from note_generator import SERVER_URL
     try:
         response = req.post(
             f"{SERVER_URL}/rate-answer",
-            headers={"Content-Type": "application/json", "X-Octis-Secret": APP_SECRET,
+            headers={"Content-Type": "application/json",
                      "X-Auth-Token": state.get("jwt_token", "")},
             json=data,
             timeout=30,
